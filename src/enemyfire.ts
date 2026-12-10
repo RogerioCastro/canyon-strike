@@ -24,6 +24,9 @@ interface GunState {
   cooldown: number;
   /** > 0 durante o aviso antes do disparo. */
   windup: number;
+  /** Tiros que ainda faltam na rajada atual e tempo até o próximo. */
+  burstLeft: number;
+  burstTimer: number;
 }
 
 const MAX_BOLTS = 48;
@@ -76,10 +79,10 @@ export class EnemyFire {
   private gun(e: Entity): GunState | null {
     let g = this.guns.get(e);
     if (!g) {
-      const shooter = e.kind === 'heli' || (e.kind === 'boat' && hash1(Math.round(e.d * 7 + e.x * 13), this.seed) < CONFIG.enemyFire.boatShooterChance);
+      const shooter = e.kind === 'heli' || e.kind === 'aa' || (e.kind === 'boat' && hash1(Math.round(e.d * 7 + e.x * 13), this.seed) < CONFIG.enemyFire.boatShooterChance);
       if (!shooter) return null;
       // Primeiro disparo com atraso variado, para os inimigos não atirarem em sincronia.
-      g = { cooldown: 0.6 + hash1(Math.round(e.d * 3), this.seed + 5) * 1.5, windup: 0 };
+      g = { cooldown: 0.6 + hash1(Math.round(e.d * 3), this.seed + 5) * 1.5, windup: 0, burstLeft: 0, burstTimer: 0 };
       this.guns.set(e, g);
     }
     return g;
@@ -108,20 +111,35 @@ export class EnemyFire {
 
     if (firing && pd >= cfg.startDistance) {
       for (const e of enemies) {
-        if (!e.alive || !e.active || (e.kind !== 'heli' && e.kind !== 'boat')) continue;
+        if (!e.alive || !e.active || (e.kind !== 'heli' && e.kind !== 'boat' && e.kind !== 'aa')) continue;
         const ahead = e.d - pd;
-        if (ahead < cfg.minRange || ahead > cfg.maxRange) continue;
+        const maxRange = e.kind === 'aa' ? CONFIG.aa.maxRange : cfg.maxRange;
+        if (ahead < cfg.minRange || ahead > maxRange) continue;
         const g = this.gun(e);
         if (!g) continue;
-        const gy = e.kind === 'heli' ? e.y - 0.4 : 2.2;
-        if (g.windup > 0) {
-          g.windup -= dt;
-          this.warnings.push({ x: e.x, y: gy, d: e.d - 1.5, k: 1 - g.windup / cfg.windup });
-          if (g.windup <= 0) {
-            this.fire(e.x, gy, e.d - 1.5, px, alt, pd, speed);
+        const gy = e.kind === 'heli' ? e.y - 0.4 : e.kind === 'aa' ? 3.0 : 2.2;
+        const gd = e.kind === 'aa' ? e.d - 2.5 : e.d - 1.5;
+        if (g.burstLeft > 0) {
+          // Rajada da bateria: tiros seguidos, cada um mirado de novo (um leve espalhamento).
+          g.burstTimer -= dt;
+          if (g.burstTimer <= 0) {
+            this.fire(e.x, gy, gd, px + (Math.random() - 0.5) * 3, alt, pd, speed);
             events.onShot(e.x, gy, e.d);
-            const [c0, c1] = e.kind === 'heli' ? cfg.heliCooldown : cfg.boatCooldown;
+            g.burstLeft--;
+            g.burstTimer = CONFIG.aa.burstGap;
+          }
+        } else if (g.windup > 0) {
+          g.windup -= dt;
+          this.warnings.push({ x: e.x, y: gy, d: gd, k: 1 - g.windup / cfg.windup });
+          if (g.windup <= 0) {
+            this.fire(e.x, gy, gd, px, alt, pd, speed);
+            events.onShot(e.x, gy, e.d);
+            const [c0, c1] = e.kind === 'heli' ? cfg.heliCooldown : e.kind === 'aa' ? CONFIG.aa.cooldown : cfg.boatCooldown;
             g.cooldown = lerp(c0, c1, difficulty) * (0.85 + Math.random() * 0.3);
+            if (e.kind === 'aa') {
+              g.burstLeft = CONFIG.aa.burst - 1;
+              g.burstTimer = CONFIG.aa.burstGap;
+            }
           }
         } else {
           g.cooldown -= dt;

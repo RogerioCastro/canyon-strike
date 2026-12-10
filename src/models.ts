@@ -549,6 +549,105 @@ export function makeBridge(length: number, piers: number[], reinforced: boolean)
   return { root, span: bakedSpan };
 }
 
+// ---------- Bateria antiaérea (na margem; só a bomba destrói) ----------
+
+const sandbagMat = new THREE.MeshStandardMaterial({ color: '#8a7a55', roughness: 0.95 });
+
+const buildAA = cached(() => {
+  const g = new THREE.Group();
+  // Base de concreto meio sobre a água, com parapeito de sacos de areia.
+  g.add(mesh(tiledBox(6.4, 1.4, 6.4, 3), MATS.concrete, 0, 0.2, 0));
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    // Abertura voltada para o rio abaixo (+Z, de onde vem o jogador).
+    if (Math.abs(Math.sin(a / 2)) < 0.22) continue;
+    const bag = mesh(new RoundedBoxGeometry(1.15, 0.5, 0.6, 2, 0.2), sandbagMat, Math.sin(a) * 2.6, 1.15, Math.cos(a) * 2.6);
+    bag.rotation.y = a;
+    g.add(bag);
+    const top = mesh(new RoundedBoxGeometry(1.1, 0.45, 0.55, 2, 0.2), sandbagMat, Math.sin(a + 0.22) * 2.6, 1.6, Math.cos(a + 0.22) * 2.6);
+    top.rotation.y = a + 0.22;
+    g.add(top);
+  }
+  const baked = bake(g);
+
+  // Torre giratória: pedestal, berço, escudo e dois canos (apontam para −Z antes de girar).
+  const turret = new THREE.Group();
+  turret.name = 'turret';
+  turret.position.y = 0.9;
+  turret.add(mesh(new THREE.CylinderGeometry(0.9, 1.1, 0.7, 14), MATS.oliveDark, 0, 0.35, 0));
+  const cradle = new THREE.Group();
+  cradle.position.y = 1.35;
+  cradle.rotation.x = 0.35; // canos levantados
+  cradle.add(rounded(1.5, 0.9, 1.6, 0.15, MATS.olive, 0, 0, 0));
+  cradle.add(box(2.0, 1.1, 0.12, MATS.oliveDark, 0, 0.15, -0.85));
+  cradle.add(box(1.6, 0.12, 1.2, MATS.red, 0, 0.5, 0.1));
+  for (const side of [-1, 1]) {
+    cradle.add(mesh(rod(V(side * 0.35, 0.05, -0.7), V(side * 0.35, 0.05, -3.4), 0.09, 8), MATS.steelDark));
+    cradle.add(mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.5, 8).rotateX(Math.PI / 2), MATS.steelDark, side * 0.35, 0.05, -3.3));
+  }
+  turret.add(cradle);
+  turret.traverse((c) => {
+    if (c instanceof THREE.Mesh) c.castShadow = true;
+  });
+  baked.add(turret);
+  return baked;
+});
+
+export function makeAA(): THREE.Group {
+  return buildAA();
+}
+
+// ---------- Jato inimigo (asa delta, monomotor) ----------
+
+const buildEnemyJet = cached(() => {
+  const g = new THREE.Group();
+  // Fuselagem fina e comprida; nariz em −Z.
+  g.add(
+    mesh(
+      revolve(
+        [
+          [-5.6, 0],
+          [-4.8, 0.3],
+          [-3.2, 0.62],
+          [-1.0, 0.8],
+          [2.2, 0.78],
+          [3.9, 0.6],
+        ],
+        18,
+        0.85,
+      ),
+      MATS.oliveDark,
+    ),
+  );
+  // Asa delta e canards.
+  g.add(mesh(surface([[0, -2.2], [3.6, 2.6], [3.6, 3.2], [-3.6, 3.2], [-3.6, 2.6]], 0.14), MATS.olive, 0, -0.1, 0));
+  g.add(mesh(surface([[0, -3.6], [1.3, -2.6], [1.3, -2.3], [-1.3, -2.3], [-1.3, -2.6]], 0.08), MATS.olive, 0, 0.15, 0));
+  // Faixas vermelhas nas pontas das asas (identidade inimiga).
+  for (const side of [-1, 1]) g.add(box(0.9, 0.2, 0.7, MATS.red, side * 3.2, -0.04, 2.9));
+  // Leme único.
+  g.add(mesh(fin([[1.2, 0], [3.8, 0], [3.9, 2.3], [3.1, 2.3]], 0.12), MATS.olive, 0, 0.4, 0));
+  g.add(box(0.14, 0.4, 0.8, MATS.red, 0, 2.45, 3.4));
+  // Cabine.
+  const canopy = mesh(new THREE.SphereGeometry(0.5, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), MATS.glass, 0, 0.45, -2.8);
+  canopy.scale.set(0.9, 0.8, 2.4);
+  g.add(canopy);
+  // Bocal.
+  g.add(mesh(new THREE.CylinderGeometry(0.5, 0.45, 0.6, 14, 1, true).rotateX(Math.PI / 2), MATS.steelDark, 0, 0, 4.1));
+  const baked = bake(g);
+  const flame = new THREE.Mesh(
+    new THREE.ConeGeometry(0.42, 2.4, 10, 1, true).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(3.5, 1.6, 0.6), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
+  );
+  flame.name = 'flame';
+  flame.position.z = 5.4;
+  baked.add(flame);
+  return baked;
+});
+
+export function makeEnemyJet(): THREE.Group {
+  return buildEnemyJet();
+}
+
 // ---------- Armas ----------
 
 const buildBomb = cached(() => {

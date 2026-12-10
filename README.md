@@ -62,6 +62,11 @@ Custo por quadro medido num Mac (tela 2048×1536, com leitura síncrona da GPU, 
 - **Quatro ambientes**, um por setor entre pontes, em ciclo: **Canyon** (fim de tarde), **Mesa** (rocha vermelha, poucas árvores, luz forte), **Alpine** (rocha cinza, neve no topo, água fria) e **Jungle** (mata densa, água esverdeada). A troca é misturada em volta de cada ponte: cores do terreno, pedras, árvores, arbustos, céu, névoa, sol e água. O HUD mostra o nome do setor.
 - **Controle por toque**: aparece no primeiro toque. Arrastar na metade esquerda desvia (lados) e acelera/freia (cima/baixo), como o mouse; botões **FOGO** (segurar) e **BOMBA** (segurar para mirar, soltar para lançar) à direita; botão de pausa no canto. Um toque começa o jogo e tenta entrar em tela cheia na horizontal.
 
+- **Mira da bomba** sempre bem à frente: ≈ 90 m na velocidade mínima, 128 m no cruzeiro, 190 m na máxima (`CONFIG.bomb.lead`).
+- **Bateria antiaérea** (a partir do 2º setor): na beira do rio, numa base de concreto com sacos de areia. A torre acompanha o jato e dispara rajadas de 3 tiros depois do brilho de aviso. É **blindada**: o canhão só faz faíscas ("BLINDADO · USE A BOMBA"); a bomba destrói (150 pontos). Para acertar, voe perto da margem dela.
+- **Jato inimigo** (a partir do 3º setor): desce o rio de frente, em ziguezague. Ao começar a vir, aparece "JATO INIMIGO À FRENTE" com som de aviso, e um **marcador vermelho na borda de cima** mostra a posição lateral dele enquanto ainda está fora da vista (~5 s). O canhão derruba (120 pontos); bater nele mata.
+- Os novos inimigos usam um sorteio próprio: os inimigos antigos continuam nos mesmos lugares.
+
 Custo por quadro na etapa 3 (mesmo método, trecho de transição entre ambientes com tiros): alto ≈ 15 ms, médio ≈ 6 ms, baixo ≈ 3 ms.
 
 Painel de ajuste (tecla **G**): câmera, névoa, invencibilidade, combustível/bombas infinitos, "ir para a próxima ponte", semente do rio, som (volume, liga/desliga), qualidade (preset, bloom, sombras, AO).

@@ -122,6 +122,33 @@ export const CONFIG = {
     crateChance: 0.12,
   },
 
+  /** Bateria antiaérea na beira do rio: blindada contra o canhão, só a bomba destrói. */
+  aa: {
+    /** Aparece a partir desta distância (2º setor). */
+    startDistance: 1200,
+    /** Chance por bloco de 120 m, no início e com dificuldade máxima. */
+    chance: [0.32, 0.6] as [number, number],
+    /** Rajada: tiros por disparo e intervalo entre eles (s). */
+    burst: 3,
+    burstGap: 0.14,
+    cooldown: [3.0, 1.6] as [number, number],
+    maxRange: 230,
+  },
+
+  /** Jato inimigo que desce o rio de frente, em ziguezague. */
+  enemyJet: {
+    /** Aparece a partir desta distância (3º setor). */
+    startDistance: 2400,
+    chance: [0.1, 0.3] as [number, number],
+    /** Começa a vir quando o jogador está a esta distância. */
+    triggerRange: 430,
+    /** A aproximação real soma a velocidade do jogador (~40): ≈ 70 m/s. */
+    speed: 30,
+    /** Amplitude (fração da meia-largura do rio) e frequência do ziguezague. */
+    weave: 0.45,
+    weaveRate: 1.3,
+  },
+
   bridge: {
     hp: 3,
     reinforcedHp: 45,
@@ -138,6 +165,8 @@ export const CONFIG = {
     depot: 80,
     truck: 100,
     bridge: 500,
+    aa: 150,
+    jet: 120,
   },
 } as const;
 

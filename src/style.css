@@ -481,3 +481,22 @@ body.touch .only-pointer { display: none; }
   color: var(--value);
   font: 700 16px 'Barlow Condensed', sans-serif;
 }
+
+/* Marcador de jato inimigo ainda fora da vista (borda superior). */
+.threat-marker {
+  position: absolute;
+  top: calc(var(--hud-scale) * 9.5);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: var(--fuel-critical);
+  font: 700 14px 'Barlow Condensed', sans-serif;
+  letter-spacing: 0.1em;
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.6);
+  animation: threat-blink 0.5s steps(2) infinite;
+  pointer-events: none;
+}
+.threat-marker svg { width: 22px; height: 13px; }
+@keyframes threat-blink { 50% { opacity: 0.35; } }

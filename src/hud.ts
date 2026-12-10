@@ -39,6 +39,19 @@ export class Hud {
     this.bombs.innerHTML = `${BOMB_ICON}<span class="value">x 0</span>`;
   }
 
+  private threat = $('threat-marker');
+
+  /** Base do painel superior (px), para saber o que está escondido atrás dele. */
+  topPanelBottom(): number {
+    return (this.root.querySelector('.panel-top') as HTMLElement | null)?.getBoundingClientRect().bottom ?? 0;
+  }
+
+  /** Marcador de ameaça na borda superior: posição horizontal em px, ou null para esconder. */
+  threatAt(px: number | null): void {
+    this.threat.classList.toggle('hidden', px === null);
+    if (px !== null) this.threat.style.left = `${px.toFixed(0)}px`;
+  }
+
   show(visible: boolean): void {
     this.root.classList.toggle('hidden', !visible);
   }

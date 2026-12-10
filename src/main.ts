@@ -33,6 +33,7 @@ const DEATH_MESSAGES: Record<string, string> = {
   truck: 'COLISÃO COM A PONTE',
   fuel: 'SEM COMBUSTÍVEL',
   shot: 'ATINGIDO POR FOGO INIMIGO',
+  jet: 'COLISÃO COM JATO INIMIGO',
 };
 
 class Game {
@@ -99,6 +100,7 @@ class Game {
   private bridgesDestroyed = 0;
   private checkpointD = 0;
   private warnedBridge = -1;
+  private warnedArmored: Entity | null = null;
   private deathTimer = 0;
   private deathCause = '';
   private refueling = false;
@@ -119,6 +121,7 @@ class Game {
   private raycaster = new THREE.Raycaster();
   private waterPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private tmpV = new THREE.Vector3();
+  private markerV = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement) {
     this.input = new Input(canvas);
@@ -167,6 +170,11 @@ class Game {
     this.world = new World(this.model);
     this.entities = new Entities(this.model);
     this.world.onChunkCreated = (i, d0, d1) => this.entities.spawnChunk(i, d0, d1);
+    this.entities.onJetIncoming = (e) => {
+      if (this.state !== 'playing') return;
+      this.hud.flash('JATO INIMIGO À FRENTE', 1.6);
+      this.sound.incoming(this.distanceTo(e.x, e.d));
+    };
     this.scene.add(this.world.root, this.entities.root, this.effects.root, this.cannon.mesh, this.bombBay.root, this.enemyFire.root);
 
     this.jet.root.position.y = CONFIG.player.altitude;
@@ -295,7 +303,7 @@ class Game {
       if (this.d > CONFIG.world.sectorLength - 250) this.respawnAt(0);
     }
     if (this.state !== 'playing') this.bombBay.hideReticle();
-    if (this.state !== 'gameover') this.entities.update(dt, this.d, this.time);
+    if (this.state !== 'gameover') this.entities.update(dt, this.d, this.time, this.x);
     if (this.state !== 'playing') this.updateEnemyFire(dt, false);
     this.effects.update(dt);
     this.shake = Math.max(0, this.shake - dt * 2.5);
@@ -467,6 +475,15 @@ class Game {
   }
 
   private damage(e: Entity, amount: number, hx: number, hd: number): void {
+    if (e.armored) {
+      // Blindado: o canhão só ricocheteia. Dica uma vez por alvo.
+      this.effects.sparkAt(hx, 2.5, -hd);
+      if (this.warnedArmored !== e) {
+        this.warnedArmored = e;
+        this.hud.flash('BLINDADO · USE A BOMBA', 1.4);
+      }
+      return;
+    }
     e.hp -= amount;
     this.effects.sparkAt(hx, e.kind === 'bridge' ? BRIDGE_DECK_Y + 1 : e.y + 1, -hd);
     if (e.hp <= 0) this.kill(e, 1);
@@ -492,6 +509,14 @@ class Game {
         break;
       case 'truck':
         this.effects.explosion(e.x, e.y + 1, z, 4);
+        break;
+      case 'aa':
+        this.effects.explosion(e.x, 2, z, 6);
+        this.effects.shockwave(e.x, 0.5, z, 7);
+        break;
+      case 'jet':
+        this.effects.explosion(e.x, e.y, z, 5.5);
+        this.effects.splashAt(e.x, z, 2.5);
         break;
       case 'bridge':
         this.onBridgeDestroyed(e);
@@ -711,6 +736,7 @@ class Game {
     this.water.position.set(this.camX, 0, z - 300);
 
     this.visibleRange = this.measureVisibleRange(d);
+    this.updateThreatMarker();
 
     if (this.state !== 'menu') {
       this.hud.update({
@@ -725,6 +751,27 @@ class Game {
         lever: this.input.pointerControl ? (this.throttleLever + 1) / 2 : null,
       });
     }
+  }
+
+  /**
+   * Jato inimigo vindo, mas ainda acima da área visível (ou atrás do painel do HUD):
+   * mostra um marcador na borda superior, na posição lateral dele.
+   */
+  private updateThreatMarker(): void {
+    let px: number | null = null;
+    if (this.state === 'playing') {
+      const top = this.hud.topPanelBottom();
+      for (const e of this.entities.list) {
+        if (e.kind !== 'jet' || !e.alive || !e.active || e.d < this.d) continue;
+        const ndc = this.markerV.set(e.x, e.y, -e.d).project(this.camera);
+        const sy = ((1 - ndc.y) / 2) * window.innerHeight;
+        if (sy > top + 20) continue; // já visível
+        const sx = ((ndc.x + 1) / 2) * window.innerWidth;
+        px = Math.min(window.innerWidth - 30, Math.max(30, sx));
+        break;
+      }
+    }
+    this.hud.threatAt(px);
   }
 
   /** Céu, névoa, luzes e água do ambiente na distância d (misturados perto das pontes). */

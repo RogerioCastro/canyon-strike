@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { CONFIG } from './config';
 import { hash1, mulberry32 } from './noise';
 import type { RiverModel } from './river';
-import { BRIDGE_DECK_Y, makeBoat, makeBridge, makeCrate, makeDepot, makeHeli, makeTruck } from './models';
+import { BRIDGE_DECK_Y, makeAA, makeBoat, makeBridge, makeCrate, makeDepot, makeEnemyJet, makeHeli, makeTruck } from './models';
+import { lerp } from './noise';
 
-export type Kind = 'boat' | 'heli' | 'depot' | 'crate' | 'truck' | 'bridge';
+export type Kind = 'boat' | 'heli' | 'depot' | 'crate' | 'truck' | 'bridge' | 'aa' | 'jet';
 
 export interface Entity {
   kind: Kind;
@@ -33,6 +34,10 @@ export interface Entity {
   span?: THREE.Group;
   piers?: THREE.Group;
   bridge?: Entity;
+  /** Blindado: o canhão não causa dano (bateria antiaérea). */
+  armored?: boolean;
+  /** Fase do ziguezague (jato inimigo). */
+  phase?: number;
 }
 
 const HALF_PI = Math.PI / 2;
@@ -50,6 +55,8 @@ export class Entities {
   /** Sem inimigos neste intervalo de d (zona segura após o ponto de partida). */
   safeFrom = 0;
   safeUntil: number = CONFIG.enemies.safeZone;
+  /** Chamado quando um jato inimigo começa a vir (para o aviso no HUD). */
+  onJetIncoming: (e: Entity) => void = () => {};
 
   constructor(private model: RiverModel) {}
 
@@ -116,6 +123,70 @@ export class Entities {
         this.spawnBoat(d, t, moving, dir * (6 + diff * 6 + speedRoll * 4));
       }
     }
+
+    // Inimigos novos com sorteio próprio: não mudam as posições dos inimigos acima.
+    const extra = mulberry32(Math.floor(hash1(index * 13 + 5, m.seed + 9173) * 2 ** 31));
+    {
+      const c = CONFIG.aa;
+      const roll = extra();
+      const d = d0 + 10 + extra() * (L - 20);
+      const side = extra() < 0.5 ? -1 : 1;
+      if (d >= c.startDistance && roll < lerp(c.chance[0], c.chance[1], diff) && !nearBridge(d) && !inSafeZone(d)) this.spawnAA(d, side);
+    }
+    {
+      const c = CONFIG.enemyJet;
+      const roll = extra();
+      const d = d0 + extra() * L;
+      const phase = extra() * Math.PI * 2;
+      if (d >= c.startDistance && roll < lerp(c.chance[0], c.chance[1], diff) && !inSafeZone(d)) this.spawnEnemyJet(d, phase);
+    }
+  }
+
+  private spawnAA(d: number, side: number): void {
+    const [l, r] = this.model.banks(d);
+    // Base meio dentro d'água, encostada na margem.
+    const x = side < 0 ? l + 0.6 : r - 0.6;
+    const obj = makeAA();
+    obj.getObjectByName('turret')!.rotation.y = Math.PI; // já voltada rio abaixo, para o jogador
+    this.add({
+      kind: 'aa',
+      x,
+      d,
+      y: 0,
+      halfX: 3.2,
+      halfD: 3.2,
+      hp: 1,
+      points: CONFIG.points.aa,
+      air: false,
+      solid: false,
+      moving: false,
+      vx: 0,
+      obj,
+      armored: true,
+    });
+  }
+
+  private spawnEnemyJet(d: number, phase: number): void {
+    const obj = makeEnemyJet();
+    obj.rotation.y = Math.PI; // nariz para o jogador
+    this.add({
+      kind: 'jet',
+      x: this.model.center(d),
+      d,
+      y: CONFIG.player.altitude + 0.5,
+      halfX: 3.4,
+      halfD: 4.2,
+      hp: 1,
+      points: CONFIG.points.jet,
+      air: true,
+      solid: true,
+      moving: false,
+      vx: 0,
+      obj,
+      phase,
+    });
+    // Fica escondido até começar a vir (está além da névoa, mas evita que apareça parado).
+    obj.visible = false;
   }
 
   private add(e: Omit<Entity, 'alive' | 'active' | 'minX' | 'maxX'> & Partial<Entity>): Entity {
@@ -275,7 +346,7 @@ export class Entities {
 
   // ---------- Atualização ----------
 
-  update(dt: number, playerD: number, time: number): void {
+  update(dt: number, playerD: number, time: number, playerX = 0): void {
     const activation = CONFIG.enemies.activationRange;
     let removed = false;
 
@@ -287,7 +358,20 @@ export class Entities {
         continue;
       }
       if (!e.alive) continue;
+      if (e.kind === 'jet') {
+        this.updateJet(e, dt, playerD, time);
+        continue;
+      }
       if (!e.active && e.d - playerD < activation) e.active = true;
+
+      if (e.kind === 'aa') {
+        // A torre acompanha o jato (gira devagar o bastante para parecer pesada).
+        const turret = e.obj.getObjectByName('turret')!;
+        const want = Math.atan2(-(playerX - e.x), -(e.d - playerD));
+        let delta = want - turret.rotation.y;
+        delta = Math.atan2(Math.sin(delta), Math.cos(delta));
+        turret.rotation.y += Math.max(-dt * 1.6, Math.min(dt * 1.6, delta));
+      }
 
       if (e.kind === 'heli') {
         e.obj.getObjectByName('rotor')!.rotation.y += dt * 28;
@@ -316,6 +400,28 @@ export class Entities {
       }
     }
     if (removed) this.list = this.list.filter((e) => e.alive || (e.kind === 'bridge' && e.d >= playerD - 80));
+  }
+
+  /** Jato inimigo: parado (invisível) até o jogador chegar perto; então desce o rio em ziguezague. */
+  private updateJet(e: Entity, dt: number, playerD: number, time: number): void {
+    const c = CONFIG.enemyJet;
+    if (!e.active) {
+      if (e.d - playerD > c.triggerRange) return;
+      e.active = true;
+      e.obj.visible = true;
+      this.onJetIncoming(e);
+    }
+    e.d -= c.speed * dt;
+    const half = this.model.width(e.d) / 2;
+    const swing = Math.sin(time * c.weaveRate + e.phase!);
+    const x = this.model.center(e.d) + swing * half * c.weave;
+    const vx = (x - e.x) / Math.max(dt, 1e-3);
+    e.x = x;
+    e.obj.position.set(e.x, e.y + Math.sin(time * 3 + e.phase!) * 0.25, -e.d);
+    // Inclina nas curvas do ziguezague; chama oscila.
+    e.obj.rotation.z = Math.max(-0.7, Math.min(0.7, vx * 0.03));
+    const flame = e.obj.getObjectByName('flame');
+    if (flame) flame.scale.setScalar(0.85 + 0.15 * Math.sin(time * 50));
   }
 
   // ---------- Consultas ----------

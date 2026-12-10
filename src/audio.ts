@@ -418,6 +418,29 @@ export class Sound {
     src.start(t, Math.random(), 0.3);
   }
 
+  /** Aviso de jato inimigo: dois bipes graves e o rugido de um motor se aproximando. */
+  incoming(distance: number): void {
+    if (!this.ready) return;
+    this.beep(520, 0.1, 0.14, 'square');
+    this.beep(390, 0.16, 0.14, 'square', 0.13);
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const src = this.noiseSource(true);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.2;
+    bp.frequency.setValueAtTime(500, t);
+    bp.frequency.exponentialRampToValueAtTime(1800, t + 2.2);
+    const g = ctx.createGain();
+    const vol = 0.3 * Math.max(0.4, this.falloff(distance / 3));
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 2.0);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 2.8);
+    src.connect(bp).connect(g).connect(this.sfx);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + 2.9);
+  }
+
   /** Coleta (caixa, vida extra): arpejo curto. */
   pickup(): void {
     if (!this.ready) return;

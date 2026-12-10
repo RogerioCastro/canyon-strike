@@ -195,7 +195,7 @@ Na referência, os objetos ao fundo ficam minúsculos. Numa câmera inclinada, o
 | **0 – Protótipo cinza** | Rio procedural com cubos, jato controlável, colisão com margem, combustível. Valida câmera e legibilidade |
 | **1 – Núcleo jogável** | Tiro, bomba, 2 inimigos (lancha, helicóptero), depósitos, ponte/checkpoint, vidas, pontuação, HUD |
 | **2 – Visual** | Água com shader, paredões, árvores instanciadas, luz/névoa, partículas, pós-processamento |
-| **3 – Conteúdo** | 4 biomas, curva de dificuldade, mais inimigos (veículos, baterias antiaéreas), áudio completo. *Feito: 4 ambientes, tiros inimigos, som sintetizado, controle por toque (antecipado da fase 4). Pendente: novos tipos de inimigo (baterias antiaéreas, veículos nas margens)* |
+| **3 – Conteúdo** | 4 biomas, curva de dificuldade, mais inimigos (veículos, baterias antiaéreas), áudio completo. *Feito: 4 ambientes, tiros inimigos, som sintetizado, controle por toque (antecipado da fase 4). Feito depois: bateria antiaérea blindada (só bomba) e jato inimigo de frente. Veículos no topo do cânion descartados (fora do alcance das armas)* |
 | **4 – Polimento** | Menus, opções, controles de toque, presets de qualidade, PWA/offline, testes em dispositivos |
 
 ---
