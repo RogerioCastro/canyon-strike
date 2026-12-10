@@ -20,6 +20,8 @@ export class OptionsScreen {
     this.slider('opt-mouse-throttle', () => this.settings.mouseThrottle * 100, (v) => (this.settings.mouseThrottle = v / 100));
     this.slider('opt-touch-steer', () => this.settings.touchSteer * 100, (v) => (this.settings.touchSteer = v / 100));
     this.slider('opt-touch-throttle', () => this.settings.touchThrottle * 100, (v) => (this.settings.touchThrottle = v / 100));
+    this.slider('opt-cam-pitch', () => this.settings.cameraPitch, (v) => (this.settings.cameraPitch = v), '°');
+    this.slider('opt-cam-distance', () => this.settings.cameraDistance, (v) => (this.settings.cameraDistance = v), ' m');
     this.toggle('opt-muted', () => !this.settings.muted, (on) => (this.settings.muted = !on), 'LIGADO', 'DESLIGADO');
     this.toggle('opt-invert', () => this.settings.invertY, (on) => (this.settings.invertY = on), 'SIM', 'NÃO');
 
@@ -76,12 +78,12 @@ export class OptionsScreen {
     this.onChange(this.settings);
   }
 
-  private slider(id: string, get: () => number, set: (v: number) => void): void {
+  private slider(id: string, get: () => number, set: (v: number) => void, unit = '%'): void {
     const input = $<HTMLInputElement>(id);
     const out = $<HTMLOutputElement>(`${id}-out`);
     this.renders.push(() => {
       input.value = String(Math.round(get()));
-      out.textContent = `${Math.round(get())}%`;
+      out.textContent = `${Math.round(get())}${unit}`;
     });
     input.addEventListener('input', () => {
       set(Number(input.value));

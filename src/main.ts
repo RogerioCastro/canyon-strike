@@ -741,6 +741,8 @@ class Game {
     this.mouse.steerSensitivity = CONFIG.mouse.steerSensitivity * s.mouseSteer;
     this.mouse.throttleSensitivity = CONFIG.mouse.throttleSensitivity * s.mouseThrottle;
     this.mouse.invertY = s.invertY;
+    this.cam.pitchDeg = s.cameraPitch;
+    this.cam.distance = s.cameraDistance;
     // O toque é convertido em "pixels de mouse": a escala acompanha a sensibilidade atual do mouse.
     this.input.mouseScale = { steer: this.mouse.steerSensitivity, throttle: this.mouse.throttleSensitivity };
     this.input.touchSensitivity = { steer: s.touchSteer, throttle: s.touchThrottle };
@@ -778,9 +780,14 @@ class Game {
 
     // Câmera: atrás e acima, mirando um ponto à frente do jato.
     const c = this.cam;
-    this.camX += (x * c.lateralFollow + this.model.center(d + c.lookAhead) * (1 - c.lateralFollow) - this.camX) * Math.min(1, dt * 4);
     const pitch = THREE.MathUtils.degToRad(c.pitchDeg);
-    const target = this.tmpV.set(this.camX, 0, z - c.lookAhead);
+    // O ponto mirado à frente escala com a distância e a inclinação, para o jato ficar
+    // sempre na mesma altura da tela (igual ao enquadramento padrão de CONFIG.camera).
+    const base = CONFIG.camera;
+    const lookAhead =
+      (c.lookAhead * Math.sin(THREE.MathUtils.degToRad(base.pitchDeg)) * c.distance) / (base.distance * Math.sin(pitch));
+    this.camX += (x * c.lateralFollow + this.model.center(d + lookAhead) * (1 - c.lateralFollow) - this.camX) * Math.min(1, dt * 4);
+    const target = this.tmpV.set(this.camX, 0, z - lookAhead);
     const jitter = this.shake * this.shake * 1.6;
     this.camera.position.set(
       target.x + (Math.random() - 0.5) * jitter,
@@ -796,7 +803,7 @@ class Game {
     this.fog.near = c.fogNear;
     this.fog.far = c.fogFar;
 
-    this.applyAtmosphere(d + c.lookAhead);
+    this.applyAtmosphere(d + lookAhead);
     this.sun.position.copy(target).add(SUN_OFFSET);
     this.sun.target.position.copy(target);
     this.water.position.set(this.camX, 0, z - 300);

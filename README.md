@@ -71,7 +71,7 @@ Custo por quadro medido num Mac (tela 2048×1536, com leitura síncrona da GPU, 
 
 Custo por quadro na etapa 3 (mesmo método, trecho de transição entre ambientes com tiros): alto ≈ 15 ms, médio ≈ 6 ms, baixo ≈ 3 ms.
 
-**Menu de opções** (botão OPÇÕES no menu e na pausa, ou tecla **O**): volume, som liga/desliga, qualidade (automática, alta, média, baixa), sensibilidade lateral e de aceleração do mouse e do toque, inverter frente/trás. Cada mudança vale na hora e fica salva no navegador (`localStorage`); "Restaurar padrão" volta aos valores de fábrica. No celular deitado a tela cabe sem rolar.
+**Menu de opções** (botão OPÇÕES no menu e na pausa, ou tecla **O**): volume, som liga/desliga, qualidade (automática, alta, média, baixa), inclinação (25–70°) e distância (60–130 m) da câmera, sensibilidade lateral e de aceleração do mouse e do toque, inverter frente/trás. Cada mudança vale na hora e fica salva no navegador (`localStorage`); "Restaurar padrão" volta aos valores de fábrica. No celular deitado a tela cabe sem rolar. Ao mudar a câmera, o ponto que ela mira à frente se ajusta sozinho para o jato ficar sempre na mesma altura da tela.
 
 Painel de ajuste (tecla **G**, para desenvolvimento): câmera, névoa, invencibilidade, combustível/bombas infinitos, "ir para a próxima ponte", semente do rio, som (volume, liga/desliga), qualidade (preset, bloom, sombras, AO).
 

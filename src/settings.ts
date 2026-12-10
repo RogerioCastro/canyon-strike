@@ -1,3 +1,4 @@
+import { CONFIG } from './config';
 import type { Quality } from './post';
 
 /**
@@ -14,7 +15,14 @@ export interface Settings {
   invertY: boolean;
   touchSteer: number;
   touchThrottle: number;
+  /** Inclinação da câmera em graus (90 = olhando reto para baixo). */
+  cameraPitch: number;
+  /** Distância da câmera ao jato, em metros. */
+  cameraDistance: number;
 }
+
+/** Faixas oferecidas no menu (fora delas o paredão tapa a vista ou o jato fica pequeno demais). */
+export const CAMERA_LIMITS = { pitch: [25, 70], distance: [60, 130] } as const;
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   volume: 0.8,
@@ -25,6 +33,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   invertY: false,
   touchSteer: 1,
   touchThrottle: 1,
+  cameraPitch: CONFIG.camera.pitchDeg,
+  cameraDistance: CONFIG.camera.distance,
 };
 
 const KEY = 'canyon-strike.settings';
@@ -42,6 +52,9 @@ export function loadSettings(): Settings {
         if (typeof saved[k] === typeof DEFAULT_SETTINGS[k]) (s as unknown as Record<string, unknown>)[k] = saved[k];
       }
       if (!['auto', 'alto', 'médio', 'baixo'].includes(s.quality)) s.quality = 'auto';
+      const clampTo = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
+      s.cameraPitch = clampTo(s.cameraPitch, CAMERA_LIMITS.pitch);
+      s.cameraDistance = clampTo(s.cameraDistance, CAMERA_LIMITS.distance);
     } else if (localStorage.getItem(OLD_MUTED_KEY) === '1') {
       s.muted = true;
     }
