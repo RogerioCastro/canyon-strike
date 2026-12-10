@@ -1,0 +1,90 @@
+# Canyon Strike
+
+Shooter em 3D para navegador (Three.js + TypeScript + Vite). Visão do projeto e decisões em [ANALISE.md](ANALISE.md).
+
+## Rodar
+
+```bash
+npm install
+npm run dev
+```
+
+Abra http://localhost:5173. `npm run build` gera a versão estática em `dist/`.
+
+## Estado atual: etapa 3 (som, tiros inimigos, ambientes, toque)
+
+**Etapa 0 — base**
+- Rio procedural com semente fixa, gerado em blocos de 120 m à frente e descartado atrás.
+- Jato com movimento lateral e controle de velocidade; colisão 2D com as margens.
+- Combustível com consumo proporcional à velocidade; depósitos nas margens reabastecem ao sobrevoar.
+- HUD em HTML/CSS no estilo da referência; aviso "gire o aparelho" em retrato.
+
+**Etapa 1 — combate**
+- **Canhão duplo** (Espaço/J): traçantes, faíscas nos acertos e nos paredões, esguicho quando o tiro se perde na água.
+- **Bomba** (Shift/K): segurar mostra o retículo no ponto de impacto; soltar lança. Explosão em área (raio 9 m) que atinge só alvos de água/solo. Vários alvos numa bomba multiplicam os pontos (×2, ×3). Estoque 3, máximo 5; +1 por ponte e por caixa de suprimento.
+- **Inimigos**: lanchas (paradas ou cruzando o rio), helicópteros (patrulha lateral, imunes à bomba), caminhões sobre as pontes. Bater num inimigo destrói o jato.
+- **Depósitos** podem ser destruídos (+80), mas aí deixam de reabastecer.
+- **Pontes** a cada 1.200 m: são o checkpoint. Destruí-las avança o STAGE e vira o ponto de renascimento. A cada 3 pontes uma é **reforçada** (aviso na tela): aguenta ~3 s de canhão ou cai com uma bomba.
+- Renascimento reconstrói o trecho: os inimigos voltam nos mesmos lugares (percurso memorizável) e as pontes já destruídas não voltam.
+- Pontuação por alvo, vida extra a cada 10.000 pontos.
+
+**Etapa 2 — visual**
+- **Água** com ondas procedurais (sem texturas externas), faixas de espuma arrastadas pela correnteza e reflexo do céu.
+- **Espuma animada** ao longo das margens e **esteira em V** atrás das lanchas.
+- **Paredões** com saliências, estratos de rocha e veios ocre; grama e manta de folhas no topo; **pedras** na base e no alto; **pinheiros** de três camadas.
+- **Luz de fim de tarde**: sol baixo à esquerda (sombras longas dos paredões e das árvores sobre o rio), céu de ambiente para os reflexos.
+- **Pós-processamento**: brilho (bloom) em traçantes, chamas e explosões; gradação de cor quente/fria; vinheta; clarão de tela em impactos grandes.
+- **Partículas**: bolas de fogo, faíscas, destroços, fumaça, gotas e névoa; clarão nos canhões; poeira nos tiros que acertam o paredão.
+- Jato com entradas de ar e luzes de navegação; helicópteros com disco de rotor; pontes com quebra-mares e **peças fundidas** (de ~170 para ~110 chamadas de desenho por quadro).
+- **Qualidade**: presets alto / médio / baixo no painel G e **ajuste automático** (desce um nível se o jogo ficar abaixo de ~42 fps por 2 s).
+
+**Etapa 2½ — realismo (tudo feito em código, sem arquivos de modelo)**
+- **Texturas procedurais** geradas em canvas: pintura com painéis, rebites, sujeira, escorridos e desgaste; concreto; asfalto; rótulo "FUEL"; emblema fictício.
+- **Jato novo**: fuselagem por perfil de revolução, dorso cinza e ventre claro, naceles e entradas de ar, asas trapezoidais com bordas arredondadas, lemes duplos inclinados, cabine de vidro com verniz, bombas sob as asas.
+- **Lancha** com casco em V por seções (loft), convés, cabine envidraçada, torre de canhão, corrimão e radar. **Helicóptero** com fuselagem arredondada, asas com casulos de foguete, esquis e rotor de cauda animado. **Caminhão** com 3 eixos e lona. **Depósito** com flutuadores, faixas de perigo, escadas, guarda-corpo e tubulação. **Ponte** com laje de concreto, asfalto, meio-fio, longarinas e contraventamento.
+- **Paredões** com granulado, estratos, rachaduras e relevo fino no shader (sem texturas); manchas na grama.
+- **Água rasa** esverdeada nos 10 m junto às margens, sob a espuma.
+- **Pinheiros** de cinco camadas irregulares que **balançam com o vento**; **arbustos**; pedras com facetas irregulares.
+- **Oclusão de ambiente (AO)** opcional no painel G (Qualidade › oclusão): escurece contatos de pedras, pilares e a base do paredão. Fica desligada por padrão porque custa ~5 ms a mais.
+
+Custo por quadro medido num Mac (tela 2048×1536, com leitura síncrona da GPU, que superestima um pouco): alto ≈ 13 ms, médio ≈ 6 ms, baixo ≈ 3 ms; alto + AO ≈ 19 ms. Orçamento de 60 fps: 16,7 ms. (A medição da etapa 2, de 8 / 3 / 1 ms, usou outro método e não é comparável diretamente.)
+
+**Controle por mouse**
+- Clique no jogo para começar: o cursor é capturado (Pointer Lock) e some.
+- Mover para os lados leva o jato até a posição apontada (100 px de mouse ≈ 6 m de deslocamento, ajustável no painel G).
+- Mover para frente/trás é uma **alavanca de aceleração** que fica onde foi deixada; a posição dela aparece como um traço âmbar no indicador **SPD**.
+- Botão esquerdo atira; botão direito segura a mira da bomba e lança ao soltar.
+- `Esc` solta o cursor e pausa; um clique volta ao jogo. Teclado e gamepad continuam valendo e têm prioridade quando usados.
+
+**Etapa 3 — conteúdo**
+- **Som sintetizado** em tempo real (Web Audio, sem arquivos): motor que acompanha a aceleração, canhão, explosões com grave, respingos, assobio da bomba caindo, tiro inimigo, projétil passando raspando, coleta, ponte destruída, alarme de combustível (mais rápido no nível crítico) e tique de abastecimento. Volume atenuado pela distância. Tecla **M** liga/desliga (lembra a escolha); volume no painel G.
+- **Tiros inimigos** a partir de 700 m: helicópteros e metade das lanchas atiram quando estão 70–200 m à frente. Antes de cada disparo o inimigo brilha (0,45 s de aviso). O projétil é lento e brilhante e vai até onde o jato estava no disparo: andar ~8 m de lado basta para desviar. A frequência aumenta com a dificuldade. Um acerto derruba o jato ("ATINGIDO POR FOGO INIMIGO"). Logo após renascer, há um trecho sem tiros.
+- **Quatro ambientes**, um por setor entre pontes, em ciclo: **Canyon** (fim de tarde), **Mesa** (rocha vermelha, poucas árvores, luz forte), **Alpine** (rocha cinza, neve no topo, água fria) e **Jungle** (mata densa, água esverdeada). A troca é misturada em volta de cada ponte: cores do terreno, pedras, árvores, arbustos, céu, névoa, sol e água. O HUD mostra o nome do setor.
+- **Controle por toque**: aparece no primeiro toque. Arrastar na metade esquerda desvia (lados) e acelera/freia (cima/baixo), como o mouse; botões **FOGO** (segurar) e **BOMBA** (segurar para mirar, soltar para lançar) à direita; botão de pausa no canto. Um toque começa o jogo e tenta entrar em tela cheia na horizontal.
+
+Custo por quadro na etapa 3 (mesmo método, trecho de transição entre ambientes com tiros): alto ≈ 15 ms, médio ≈ 6 ms, baixo ≈ 3 ms.
+
+Painel de ajuste (tecla **G**): câmera, névoa, invencibilidade, combustível/bombas infinitos, "ir para a próxima ponte", semente do rio, som (volume, liga/desliga), qualidade (preset, bloom, sombras, AO).
+
+## Estrutura
+
+| Arquivo | Papel |
+|---|---|
+| `src/config.ts` | Todos os valores de ajuste (velocidades, armas, pontos, dificuldade) |
+| `src/river.ts` | Definição do rio (centro, largura, relevo, pontes) — fonte única para malha e colisão |
+| `src/world.ts` | Blocos de terreno, espuma das margens, árvores e pedras instanciadas; avisa quando um bloco nasce |
+| `src/entities.ts` | Inimigos, depósitos, caixas e pontes: geração por bloco, movimento, consultas de colisão |
+| `src/weapons.ts` | Canhão (traçantes instanciados) e bombas com retículo |
+| `src/effects.ts` | Partículas (fogo, faíscas, fumaça, gotas), colunas d'água, ondas de choque — pools fixos |
+| `src/water.ts` | Shaders da água, espuma e esteiras; céu de ambiente |
+| `src/post.ts` | Pós-processamento (bloom, gradação, vinheta) e presets de qualidade |
+| `src/models.ts` | Modelos inimigos e cenário; montados uma vez, fundidos por material e clonados |
+| `src/geom.ts` | Utilitários de geometria: revolução, superfícies com borda, casco por seções, tubos, caixas com UV em metros |
+| `src/textures.ts` | Texturas procedurais (pintura, concreto, asfalto, rótulos, emblema) |
+| `src/jet.ts` | Jato do jogador |
+| `src/main.ts` | Ciclo de jogo (passo fixo de 60 Hz), estados, combate, câmera, painel de ajuste |
+| `src/hud.ts`, `src/style.css` | Interface |
+| `src/input.ts` | Teclado, gamepad, mouse (Pointer Lock) e toque |
+| `src/audio.ts` | Som sintetizado (motor, armas, explosões, alarmes) |
+| `src/enemyfire.ts` | Tiros inimigos: aviso, projéteis, colisão e quase-acertos |
+| `src/biomes.ts` | Ambientes por setor (paletas, vegetação, atmosfera) e mistura entre eles |

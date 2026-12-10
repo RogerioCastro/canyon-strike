@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Canyon Strike</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <div id="hud" class="hidden">
+      <div class="panel panel-top">
+        <span class="field"><span class="label">SCORE:</span> <span id="hud-score" class="value">000,000</span></span>
+        <span class="field"><span class="label">HI-SCORE:</span> <span id="hud-hiscore" class="value">000,000</span></span>
+        <span class="field"><span class="label">STAGE:</span> <span id="hud-stage" class="value">01</span> <span id="hud-sector" class="label">(CANYON SECTOR)</span></span>
+      </div>
+      <div class="panel panel-lives">
+        <span id="hud-lives" class="lives"></span>
+      </div>
+
+      <div class="panel panel-bottom">
+        <span class="label fuel-label">FUEL</span>
+        <span class="label">E</span>
+        <div id="hud-fuel" class="fuel-bar"></div>
+        <span class="label">F</span>
+        <span class="speed" title="Velocidade">
+          <span class="label">SPD</span>
+          <span class="speed-bar"><span id="hud-speed-fill" class="speed-fill"></span><span id="hud-speed-lever" class="speed-lever"></span></span>
+        </span>
+        <span id="hud-bombs" class="bombs" title="Bombas"></span>
+        <svg id="hud-warning" class="warning" viewBox="0 0 24 24" aria-label="Combustível baixo">
+          <path d="M12 2.5 L23 21.5 H1 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+          <rect x="11" y="9" width="2" height="6.5" fill="currentColor" />
+          <rect x="11" y="17" width="2" height="2" fill="currentColor" />
+        </svg>
+      </div>
+
+      <div id="toast" class="toast"></div>
+    </div>
+
+    <!-- Controles de toque: aparecem só depois do primeiro toque na tela. -->
+    <div id="touch-ui" class="hidden">
+      <div id="touch-steer" class="touch-steer">
+        <div id="touch-knob" class="touch-knob"></div>
+        <div class="touch-hint">arraste ← → para desviar · ↑ ↓ para acelerar</div>
+      </div>
+      <button id="touch-bomb" class="touch-btn touch-bomb" aria-label="Bomba">BOMBA</button>
+      <button id="touch-fire" class="touch-btn touch-fire" aria-label="Canhão">FOGO</button>
+      <button id="touch-pause" class="touch-pause" aria-label="Pausa">II</button>
+    </div>
+
+    <div id="screen-menu" class="screen">
+      <h1>CANYON STRIKE</h1>
+      <p class="subtitle">Protótipo · Etapa 3</p>
+      <p class="blink"><span class="only-pointer">Clique ou pressione <kbd>Enter</kbd></span><span class="only-touch">Toque na tela</span> para começar</p>
+      <div class="controls-grid">
+        <table class="controls">
+          <tr><th colspan="2">Mouse</th></tr>
+          <tr><td>Para os lados</td><td>Desviar</td></tr>
+          <tr><td>Para frente / trás</td><td>Acelerar / frear</td></tr>
+          <tr><td>Botão esquerdo</td><td>Canhão</td></tr>
+          <tr><td>Botão direito</td><td>Bomba (segure e solte)</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Soltar o mouse e pausar</td></tr>
+        </table>
+        <table class="controls">
+          <tr><th colspan="2">Teclado</th></tr>
+          <tr><td><kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd></td><td>Mover</td></tr>
+          <tr><td><kbd>↑</kbd> <kbd>↓</kbd> / <kbd>W</kbd> <kbd>S</kbd></td><td>Acelerar / frear</td></tr>
+          <tr><td><kbd>Espaço</kbd> / <kbd>J</kbd></td><td>Canhão</td></tr>
+          <tr><td><kbd>Shift</kbd> / <kbd>K</kbd></td><td>Bomba (segure e solte)</td></tr>
+          <tr><td><kbd>Esc</kbd> / <kbd>P</kbd></td><td>Pausa</td></tr>
+          <tr><td><kbd>M</kbd></td><td>Som liga/desliga</td></tr>
+          <tr><td><kbd>G</kbd></td><td>Painel de ajuste</td></tr>
+        </table>
+        <table class="controls only-touch">
+          <tr><th colspan="2">Toque</th></tr>
+          <tr><td>Arrastar à esquerda, para os lados</td><td>Desviar</td></tr>
+          <tr><td>Arrastar à esquerda, para cima / baixo</td><td>Acelerar / frear</td></tr>
+          <tr><td>FOGO</td><td>Canhão (segure)</td></tr>
+          <tr><td>BOMBA</td><td>Segure para mirar, solte para lançar</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div id="screen-pause" class="screen hidden">
+      <h2>PAUSA</h2>
+      <p><span class="only-pointer">Clique para continuar com o mouse, ou pressione <kbd>Enter</kbd> / <kbd>P</kbd></span><span class="only-touch">Toque para continuar</span></p>
+    </div>
+
+    <div id="screen-gameover" class="screen hidden">
+      <h2>FIM DE JOGO</h2>
+      <p id="gameover-score"></p>
+      <p class="blink"><span class="only-pointer">Clique ou pressione <kbd>Enter</kbd></span><span class="only-touch">Toque</span> para jogar de novo</p>
+    </div>
+
+    <div id="screen-rotate" class="screen rotate">
+      <svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true">
+        <rect x="18" y="8" width="28" height="48" rx="4" fill="none" stroke="currentColor" stroke-width="3" />
+        <path d="M52 40 a16 16 0 0 1 -16 16" fill="none" stroke="currentColor" stroke-width="3" />
+        <path d="M36 50 l0 6 l6 0" fill="none" stroke="currentColor" stroke-width="3" />
+      </svg>
+      <p>Gire o aparelho para a horizontal</p>
+    </div>
+
+    <div id="debug-readout" class="debug-readout hidden"></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

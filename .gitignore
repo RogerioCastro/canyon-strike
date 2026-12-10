@@ -1,0 +1,6 @@
+node_modules
+dist
+.DS_Store
+
+# Arte de referência (só local; não publicar)
+reference.jpg

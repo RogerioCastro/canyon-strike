@@ -1,0 +1,144 @@
+/**
+ * Valores de ajuste do protótipo. Unidades: 1 unidade ≈ 1 metro, tempo em segundos.
+ * O eixo "d" é a distância percorrida rio acima. No mundo 3D, d cresce em direção a -Z.
+ */
+export const CONFIG = {
+  seed: 1337,
+
+  world: {
+    chunkLength: 120,
+    chunksAhead: 4,
+    chunksBehind: 1,
+    rowSpacing: 2,
+    sectorLength: 1200,
+    /** Largura do rio no início e no fim da curva de dificuldade. */
+    widthStart: 78,
+    widthEnd: 40,
+    widthMin: 26,
+    /** Distância em que a dificuldade chega ao máximo. */
+    difficultyDistance: 9000,
+  },
+
+  player: {
+    altitude: 6,
+    /** Meia-largura usada na colisão (a envergadura visual é um pouco maior). */
+    halfWidth: 3.0,
+    halfLength: 3.5,
+    lateralSpeed: 38,
+    lateralAccel: 260,
+    speedMin: 22,
+    speedCruise: 40,
+    speedMax: 70,
+    speedAccel: 45,
+  },
+
+  fuel: {
+    /** Fração do tanque gasta por segundo em velocidade de cruzeiro (tanque cheio ≈ 45 s). */
+    drainPerSecond: 1 / 45,
+    refillPerSecond: 0.32,
+    lowThreshold: 0.25,
+    criticalThreshold: 0.1,
+    /** Probabilidade de um bloco de rio ter um depósito. */
+    depotChance: 0.6,
+  },
+
+  camera: {
+    pitchDeg: 38,
+    distance: 85,
+    fov: 50,
+    lookAhead: 22,
+    lateralFollow: 0.55,
+    fogNear: 220,
+    fogFar: 540,
+  },
+
+  mouse: {
+    /** Metros de deslocamento lateral por pixel de movimento do mouse. */
+    steerSensitivity: 0.06,
+    /** Quanto a alavanca de aceleração anda por pixel (−1 = mínimo, +1 = máximo; 250 px ≈ curso todo). */
+    throttleSensitivity: 0.004,
+    invertY: false,
+    /** Quanto o alvo lateral pode se afastar do jato (evita "acumular" movimento). */
+    maxLead: 20,
+  },
+
+  lives: 3,
+  deathDuration: 1.6,
+  extraLifeEvery: 10000,
+
+  cannon: {
+    /** Disparos por segundo (cada disparo sai das duas armas). */
+    rate: 9,
+    speed: 230,
+    range: 250,
+    /** Posição lateral das armas em relação ao centro do jato. */
+    spread: 1.6,
+  },
+
+  bomb: {
+    start: 3,
+    max: 5,
+    cooldown: 1.5,
+    fallTime: 1.15,
+    /**
+     * Ponto de impacto = lead + velocidade × throwFactor × fallTime à frente do jato
+     * (≈ 90 m na velocidade mínima, 128 m no cruzeiro, 190 m na máxima).
+     */
+    lead: 45,
+    throwFactor: 1.8,
+    radius: 9,
+  },
+
+  /**
+   * Tiros inimigos: projéteis lentos e brilhantes, mirados na posição do jato no momento do disparo.
+   * Dá para desviar andando de lado. Começam depois da zona de introdução e ficam mais frequentes com a dificuldade.
+   */
+  enemyFire: {
+    /** Distância a partir da qual os inimigos começam a atirar. */
+    startDistance: 700,
+    /** Velocidade do projétil (m/s) no sentido do jato; a aproximação real soma a velocidade do jato. */
+    speed: 32,
+    /** Faixa à frente do jato em que o inimigo atira. */
+    minRange: 70,
+    maxRange: 200,
+    /** Intervalo entre disparos, no início e com dificuldade máxima. */
+    heliCooldown: [3.2, 1.6] as [number, number],
+    boatCooldown: [4.5, 2.4] as [number, number],
+    /** Aviso visual antes do disparo (s). */
+    windup: 0.45,
+    /** Raio de acerto do projétil. */
+    radius: 1.0,
+    /** Somente uma parte das lanchas tem artilheiro ativo. */
+    boatShooterChance: 0.5,
+  },
+
+  enemies: {
+    /** Inimigos começam a se mover quando estão a esta distância à frente. */
+    activationRange: 260,
+    /** Sem inimigos nos primeiros metros após o ponto de partida/renascimento. */
+    safeZone: 150,
+    /** Distância mínima entre um inimigo e uma ponte. */
+    bridgeClearance: 55,
+    crateChance: 0.12,
+  },
+
+  bridge: {
+    hp: 3,
+    reinforcedHp: 45,
+    /** A cada quantas pontes uma é reforçada. */
+    reinforcedEvery: 3,
+    /** Largura mínima/máxima do rio sob as pontes. */
+    minWidth: 40,
+    maxWidth: 58,
+  },
+
+  points: {
+    boat: 30,
+    heli: 60,
+    depot: 80,
+    truck: 100,
+    bridge: 500,
+  },
+} as const;
+
+export type CameraSettings = { -readonly [K in keyof typeof CONFIG.camera]: number };

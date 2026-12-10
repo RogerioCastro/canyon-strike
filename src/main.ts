@@ -1,0 +1,907 @@
+import * as THREE from 'three';
+import GUI from 'lil-gui';
+import { CONFIG, type CameraSettings } from './config';
+import { Sound } from './audio';
+import { Effects } from './effects';
+import { EnemyFire, type FireEvents } from './enemyfire';
+import { Entities, type Entity } from './entities';
+import { Hud } from './hud';
+import { Input } from './input';
+import { Jet } from './jet';
+import { PostFX, QUALITY, type Quality } from './post';
+import { makeEnvironment, makeWaterMaterial, shallowColor, waterTime } from './water';
+import { atmosphereAt, biomeOfSector, makeAtmosphere } from './biomes';
+import { BRIDGE_DECK_Y } from './models';
+import { clamp } from './noise';
+import { RiverModel } from './river';
+import { BombBay, Cannon } from './weapons';
+import { World } from './world';
+import './style.css';
+
+type State = 'menu' | 'playing' | 'paused' | 'dying' | 'gameover';
+
+const STEP = 1 / 60;
+/** Posição do sol em relação ao ponto que a câmera mira: baixo, à esquerda e um pouco à frente. */
+const SUN_OFFSET = new THREE.Vector3(-95, 60, -40);
+const HI_SCORE_KEY = 'canyon-strike.hiScore';
+
+const DEATH_MESSAGES: Record<string, string> = {
+  bank: 'COLISÃO COM A MARGEM',
+  boat: 'COLISÃO COM LANCHA',
+  heli: 'COLISÃO COM HELICÓPTERO',
+  bridge: 'COLISÃO COM A PONTE',
+  truck: 'COLISÃO COM A PONTE',
+  fuel: 'SEM COMBUSTÍVEL',
+  shot: 'ATINGIDO POR FOGO INIMIGO',
+};
+
+class Game {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera: THREE.PerspectiveCamera;
+  private sun: THREE.DirectionalLight;
+  private hemi: THREE.HemisphereLight;
+  private atmosphere = makeAtmosphere();
+  private water: THREE.Mesh;
+  private fog: THREE.Fog;
+  private model: RiverModel;
+  private world: World;
+  private entities: Entities;
+  private effects = new Effects();
+  private cannon = new Cannon();
+  private bombBay = new BombBay();
+  private enemyFire = new EnemyFire(CONFIG.seed);
+  private fireEvents: FireEvents = {
+    onShot: (x, y, d) => {
+      this.effects.muzzle(x, y, -d);
+      this.sound.enemyShot(this.distanceTo(x, d));
+    },
+    onNearMiss: () => this.sound.whiz(),
+    onWall: (x, y, d) => this.effects.dustAt(x, y, -d),
+  };
+  private jet = new Jet();
+  private input: Input;
+  private hud = new Hud();
+  private sound = new Sound();
+
+  private cam: CameraSettings = { ...CONFIG.camera };
+  private mouse: { steerSensitivity: number; throttleSensitivity: number; invertY: boolean; maxLead: number } = { ...CONFIG.mouse };
+  private debug = { invincible: false, infiniteFuel: false, infiniteBombs: false, seed: CONFIG.seed as number };
+  private quality = { preset: 'alto' as Quality, bloom: true, shadows: true, ao: false, auto: true };
+  /** Amostras de duração de quadro para o ajuste automático de qualidade. */
+  private frameSamples = 0;
+  private frameTimeSum = 0;
+  private post: PostFX;
+  private flash = 0;
+
+  private state: State = 'menu';
+  private stateBeforePause: State = 'playing';
+  private time = 0;
+  private accumulator = 0;
+  private lastFrame = performance.now();
+
+  // Estado do jogador (x lateral, d distância percorrida).
+  private x = 0;
+  private d = 0;
+  private prevX = 0;
+  private prevD = 0;
+  private vx = 0;
+  private speed: number = CONFIG.player.speedCruise;
+  private fuel = 1;
+  private lives: number = CONFIG.lives;
+  private bombs: number = CONFIG.bomb.start;
+  private bombCooldown = 0;
+  private bombHeldPrev = false;
+  private score = 0;
+  private nextLifeAt: number = CONFIG.extraLifeEvery;
+  private hiScore = Number(localStorage.getItem(HI_SCORE_KEY) ?? 0) || 0;
+  /** Número de pontes destruídas; o STAGE exibido é isto + 1. */
+  private bridgesDestroyed = 0;
+  private checkpointD = 0;
+  private warnedBridge = -1;
+  private deathTimer = 0;
+  private deathCause = '';
+  private refueling = false;
+  private shake = 0;
+  private camX = 0;
+  /** Posição lateral para onde o mouse está levando o jato. */
+  private mouseTargetX = 0;
+  /** Alavanca de aceleração do mouse: −1 (mínimo) a +1 (máximo); fica onde foi deixada. */
+  private throttleLever = 0;
+  /** Evita que o mesmo Esc que soltou o cursor também tire o jogo da pausa. */
+  private pauseLockoutUntil = 0;
+
+  // Leituras para o painel de depuração.
+  private fps = 60;
+  private visibleRange = 0;
+  private readout = document.getElementById('debug-readout')!;
+  private gui: GUI;
+  private raycaster = new THREE.Raycaster();
+  private waterPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private tmpV = new THREE.Vector3();
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.input = new Input(canvas);
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
+
+    const sky = new THREE.Color('#b9c8cc');
+    this.scene.background = sky;
+    this.fog = new THREE.Fog(sky, this.cam.fogNear, this.cam.fogFar);
+    this.scene.fog = this.fog;
+
+    this.camera = new THREE.PerspectiveCamera(this.cam.fov, 16 / 9, 1, 1200);
+
+    // Luz de fim de tarde: sol quente e baixo vindo da esquerda, céu frio preenchendo as sombras.
+    this.hemi = new THREE.HemisphereLight('#d6e6ef', '#5e5640', 1.05);
+    this.scene.add(this.hemi);
+    this.scene.environment = makeEnvironment(this.renderer, SUN_OFFSET.clone().normalize());
+    this.scene.environmentIntensity = 0.9;
+    this.sun = new THREE.DirectionalLight('#ffd9a0', 2.9);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    const sc = this.sun.shadow.camera;
+    sc.left = -130;
+    sc.right = 130;
+    sc.top = 180;
+    sc.bottom = -100;
+    sc.near = 1;
+    sc.far = 450;
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.6;
+    this.scene.add(this.sun, this.sun.target);
+
+    this.water = new THREE.Mesh(
+      new THREE.PlaneGeometry(900, 1100),
+      makeWaterMaterial(),
+    );
+    this.water.rotation.x = -Math.PI / 2;
+    this.water.receiveShadow = true;
+    this.scene.add(this.water);
+
+    this.model = new RiverModel(this.debug.seed);
+    this.world = new World(this.model);
+    this.entities = new Entities(this.model);
+    this.world.onChunkCreated = (i, d0, d1) => this.entities.spawnChunk(i, d0, d1);
+    this.scene.add(this.world.root, this.entities.root, this.effects.root, this.cannon.mesh, this.bombBay.root, this.enemyFire.root);
+
+    this.jet.root.position.y = CONFIG.player.altitude;
+    this.scene.add(this.jet.root);
+
+    this.post = new PostFX(this.renderer, this.scene, this.camera);
+    this.gui = this.buildGui();
+    window.addEventListener('resize', () => this.resize());
+    window.addEventListener('keydown', (e) => {
+      this.sound.unlock();
+      if (e.code === 'KeyG') this.toggleDebug();
+      if (e.code === 'KeyM') this.hud.flash(this.sound.toggleMute() ? 'SOM DESLIGADO' : 'SOM LIGADO', 1);
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.state === 'playing') this.setPaused(true);
+    });
+
+    // Mouse: um clique começa/continua o jogo e captura o cursor.
+    // Toque: um toque começa/continua o jogo (sem captura de cursor); tenta tela cheia e paisagem.
+    document.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return;
+      this.sound.unlock();
+      if ((e.target as HTMLElement).closest('.lil-gui, #touch-ui')) return;
+      if (this.state === 'menu' || this.state === 'gameover') {
+        this.enterFullscreen();
+        this.startRun();
+      } else if (this.state === 'paused') {
+        this.setPaused(false);
+      }
+    });
+    document.addEventListener('mousedown', (e) => {
+      // Ignora o clique de mouse que o navegador simula logo depois de um toque.
+      if (performance.now() - this.input.lastTouch < 800) return;
+      this.sound.unlock();
+      if ((e.target as HTMLElement).closest('.lil-gui')) return;
+      if (e.button !== 0 && e.button !== 2) return;
+      if (this.state === 'menu' || this.state === 'gameover') this.startRun();
+      else if (this.state === 'paused') this.setPaused(false);
+      else if (this.input.locked) return;
+      this.input.requestLock();
+    });
+    this.input.onLockChange = (locked) => {
+      if (locked) {
+        this.mouseTargetX = this.x;
+      } else if (this.state === 'playing' || this.state === 'dying') {
+        // Esc solta o cursor (regra do navegador): pausa para o jogador não perder o controle.
+        this.setPaused(true);
+        this.pauseLockoutUntil = performance.now() + 400;
+      }
+    };
+
+    this.resize();
+    this.resetRun();
+    requestAnimationFrame((t) => this.frame(t));
+  }
+
+  // ---------- Ciclo principal ----------
+
+  private frame(now: number): void {
+    const dt = Math.min((now - this.lastFrame) / 1000, 0.1);
+    this.lastFrame = now;
+    this.fps += (1 / Math.max(dt, 1e-3) - this.fps) * 0.05;
+    this.autoQuality(dt);
+
+    this.handleStateInput();
+
+    this.accumulator += dt;
+    while (this.accumulator >= STEP) {
+      this.prevX = this.x;
+      this.prevD = this.d;
+      this.fixedUpdate(STEP);
+      this.accumulator -= STEP;
+    }
+    const alpha = this.accumulator / STEP;
+    const rx = this.prevX + (this.x - this.prevX) * alpha;
+    const rd = this.prevD + (this.d - this.prevD) * alpha;
+
+    this.world.update(rd);
+    this.updateVisuals(rx, rd, dt);
+    const p = CONFIG.player;
+    this.sound.update(
+      dt,
+      this.state === 'playing',
+      (this.speed - p.speedMin) / (p.speedMax - p.speedMin),
+      this.fuel,
+      CONFIG.fuel.lowThreshold,
+      CONFIG.fuel.criticalThreshold,
+      this.refueling,
+    );
+    this.post.flash = this.flash;
+    this.post.render();
+    this.updateReadout();
+    this.input.endFrame();
+    requestAnimationFrame((t) => this.frame(t));
+  }
+
+  private handleStateInput(): void {
+    switch (this.state) {
+      case 'menu':
+      case 'gameover':
+        if (this.input.startPressed) this.startRun();
+        break;
+      case 'playing':
+        if (this.input.pausePressed) this.setPaused(true);
+        break;
+      case 'paused':
+        if (performance.now() < this.pauseLockoutUntil) {
+          this.input.consume('Escape', 'KeyP');
+          break;
+        }
+        if (this.input.pausePressed || this.input.startPressed) this.setPaused(false);
+        break;
+    }
+  }
+
+  private fixedUpdate(dt: number): void {
+    if (this.state === 'paused') return;
+    if (this.state !== 'playing') this.input.takeMouseDelta();
+    this.time += dt;
+    if (this.state === 'playing') this.updatePlaying(dt);
+    else if (this.state === 'dying') this.updateDying(dt);
+    else if (this.state === 'menu') {
+      // Demonstração no menu: o jato segue o centro do rio antes da primeira ponte.
+      this.d += CONFIG.player.speedCruise * 0.6 * dt;
+      this.x += (this.model.center(this.d + 10) - this.x) * Math.min(1, dt * 3);
+      if (this.d > CONFIG.world.sectorLength - 250) this.respawnAt(0);
+    }
+    if (this.state !== 'playing') this.bombBay.hideReticle();
+    if (this.state !== 'gameover') this.entities.update(dt, this.d, this.time);
+    if (this.state !== 'playing') this.updateEnemyFire(dt, false);
+    this.effects.update(dt);
+    this.shake = Math.max(0, this.shake - dt * 2.5);
+    this.flash = Math.max(0, this.flash - dt * 2.2);
+    waterTime.value = this.time;
+  }
+
+  private updatePlaying(dt: number): void {
+    const p = CONFIG.player;
+
+    // Movimento: teclado/gamepad têm prioridade; sem eles, vale o mouse.
+    let throttle = this.input.throttle;
+    let steer = this.input.steer;
+    const { dx, dy } = this.input.takeMouseDelta();
+    if (this.input.pointerControl) {
+      const m = this.mouse;
+      this.throttleLever = clamp(this.throttleLever + (m.invertY ? dy : -dy) * m.throttleSensitivity, -1, 1);
+      if (throttle === 0) throttle = this.throttleLever;
+      if (steer !== 0) {
+        this.mouseTargetX = this.x;
+      } else {
+        this.mouseTargetX = clamp(this.mouseTargetX + dx * m.steerSensitivity, this.x - m.maxLead, this.x + m.maxLead);
+        // Vai até o alvo e desacelera perto dele.
+        steer = clamp((this.mouseTargetX - this.x) / 3, -1, 1);
+      }
+    }
+    const targetSpeed =
+      throttle >= 0 ? p.speedCruise + throttle * (p.speedMax - p.speedCruise) : p.speedCruise + throttle * (p.speedCruise - p.speedMin);
+    this.speed += clamp(targetSpeed - this.speed, -p.speedAccel * dt, p.speedAccel * dt);
+    const targetVx = steer * p.lateralSpeed;
+    this.vx += clamp(targetVx - this.vx, -p.lateralAccel * dt, p.lateralAccel * dt);
+    this.x += this.vx * dt;
+    this.d += this.speed * dt;
+
+    // Combustível: gasta mais quanto mais rápido; depósito intacto reabastece.
+    if (!this.debug.infiniteFuel) {
+      this.fuel -= CONFIG.fuel.drainPerSecond * (0.55 + 0.45 * (this.speed / p.speedCruise)) * dt;
+    }
+    this.refueling = !!this.entities.overlapping(this.x, this.d, p.halfWidth * 0.5, p.halfLength, (e) => e.kind === 'depot');
+    if (this.refueling) this.fuel += CONFIG.fuel.refillPerSecond * dt;
+    this.fuel = clamp(this.fuel, 0, 1);
+
+    // Caixa de suprimento.
+    const crate = this.entities.overlapping(this.x, this.d, p.halfWidth, p.halfLength, (e) => e.kind === 'crate');
+    if (crate) {
+      this.entities.destroy(crate);
+      this.effects.sparkAt(crate.x, 2, -crate.d);
+      this.sound.pickup();
+      if (this.bombs < CONFIG.bomb.max) {
+        this.bombs++;
+        this.hud.flash('+1 BOMBA', 1.2);
+      } else {
+        this.addScore(50);
+        this.hud.flash('BOMBAS NO MÁXIMO +50', 1.2);
+      }
+    }
+
+    this.updateWeapons(dt);
+    this.warnReinforcedBridge();
+
+    const shot = this.updateEnemyFire(dt, true);
+    if (this.fuel <= 0) return this.die('fuel');
+    if (this.debug.invincible) return;
+    if (shot) return this.die('shot');
+    if (this.hitsBank()) return this.die('bank');
+    const hit = this.entities.overlapping(this.x, this.d, p.halfWidth * 0.85, p.halfLength * 0.85, (e) => e.solid);
+    if (hit) {
+      // Bater num inimigo também o destrói (sem pontos).
+      if (hit.kind !== 'bridge' && hit.kind !== 'truck') this.kill(hit, 0);
+      this.die(hit.kind);
+    }
+  }
+
+  /** Tiros inimigos; `firing` = false só move os projéteis que já estão no ar. */
+  private updateEnemyFire(dt: number, firing: boolean): boolean {
+    return this.enemyFire.update(
+      dt,
+      this.entities.list,
+      this.x,
+      this.d,
+      this.speed,
+      this.model.difficulty(this.d),
+      firing && this.d > this.entities.safeUntil - CONFIG.enemies.safeZone * 0.3,
+      (d) => this.model.banks(d),
+      this.fireEvents,
+    );
+  }
+
+  private updateWeapons(dt: number): void {
+    const alt = CONFIG.player.altitude;
+
+    // Canhão.
+    if (this.cannon.trigger(dt, this.input.fireHeld, this.x, this.d, this.speed)) {
+      const gz = -(this.d + CONFIG.player.halfLength + 1);
+      for (const side of [-1, 1]) this.effects.muzzle(this.x + side * CONFIG.cannon.spread, alt - 0.25, gz);
+      this.sound.cannon();
+    }
+    this.cannon.update(
+      dt,
+      (bx, d0, d1) => {
+        const [l, r] = this.model.banks(d1);
+        if (bx < l || bx > r) {
+          this.effects.dustAt(bx, alt, -d1);
+          return true;
+        }
+        const target = this.entities.bulletHit(bx, d0, d1);
+        if (target) {
+          this.damage(target, 1, bx, Math.max(d0, target.d - target.halfD));
+          return true;
+        }
+        return false;
+      },
+      (bx, bd) => {
+        const [l, r] = this.model.banks(bd);
+        if (bx > l && bx < r) this.effects.splashAt(bx, -bd, 0.9);
+      },
+    );
+
+    // Bomba: segurar mira, soltar lança.
+    this.bombCooldown -= dt;
+    const held = this.input.bombHeld;
+    const ready = (this.bombs > 0 || this.debug.infiniteBombs) && this.bombCooldown <= 0;
+    if (held && ready) {
+      const ld = this.d + BombBay.throwDistance(this.speed);
+      this.bombBay.showReticle(this.x, ld, this.groundY(this.x, ld), this.time);
+    } else {
+      this.bombBay.hideReticle();
+    }
+    if (held && !this.bombHeldPrev && !ready && this.bombs <= 0 && !this.debug.infiniteBombs) {
+      this.sound.denied();
+      this.hud.flash('SEM BOMBAS', 0.8);
+    }
+    if (!held && this.bombHeldPrev && ready) {
+      this.bombBay.drop(this.x, this.d, this.speed);
+      this.sound.bombFall(CONFIG.bomb.fallTime);
+      if (!this.debug.infiniteBombs) this.bombs--;
+      this.bombCooldown = CONFIG.bomb.cooldown;
+    }
+    this.bombHeldPrev = held;
+    this.bombBay.update(dt, (bx, bd) => this.detonate(bx, bd));
+  }
+
+  /** Altura do chão (ou da água) num ponto. */
+  private groundY(x: number, d: number): number {
+    const [l, r] = this.model.banks(d);
+    return x > l && x < r ? 0 : Math.max(0, this.model.heightAtWorld(x, d));
+  }
+
+  private detonate(x: number, d: number): void {
+    const { radius } = CONFIG.bomb;
+    const y = this.groundY(x, d);
+    if (y <= 0) {
+      this.effects.splashAt(x, -d, 5.5);
+      this.effects.explosion(x, 1, -d, 5);
+    } else {
+      this.effects.explosion(x, y + 1, -d, 7);
+    }
+    this.effects.shockwave(x, y, -d, radius);
+    this.sound.explosion(8, this.distanceTo(x, d));
+    if (y <= 0) this.sound.splash(6, this.distanceTo(x, d));
+    this.shake = Math.max(this.shake, 0.55);
+    this.flash = Math.max(this.flash, 0.18);
+
+    const targets = this.entities.inBlast(x, d, radius);
+    const kills = targets.length;
+    const multiplier = kills >= 3 ? 3 : kills;
+    for (const t of targets) if (t.alive) this.kill(t, Math.max(1, multiplier));
+    if (multiplier > 1) this.hud.flash(`COMBO x${multiplier}`, 1.2);
+  }
+
+  private damage(e: Entity, amount: number, hx: number, hd: number): void {
+    e.hp -= amount;
+    this.effects.sparkAt(hx, e.kind === 'bridge' ? BRIDGE_DECK_Y + 1 : e.y + 1, -hd);
+    if (e.hp <= 0) this.kill(e, 1);
+  }
+
+  /** Destrói a entidade, gera efeitos e soma pontos (multiplier 0 = sem pontos). */
+  private kill(e: Entity, multiplier: number): void {
+    const extra = this.entities.destroy(e);
+    const z = -e.d;
+    this.sound.explosion(e.kind === 'depot' ? 7 : e.kind === 'bridge' ? 9 : 4, this.distanceTo(e.x, e.d));
+    switch (e.kind) {
+      case 'boat':
+        this.effects.explosion(e.x, 1.5, z, 4);
+        this.effects.splashAt(e.x, z, 3);
+        break;
+      case 'heli':
+        this.effects.explosion(e.x, e.y, z, 4.5);
+        break;
+      case 'depot':
+        this.effects.explosion(e.x, 2, z, 7);
+        this.effects.shockwave(e.x, 0, z, 10);
+        this.shake = Math.max(this.shake, 0.4);
+        break;
+      case 'truck':
+        this.effects.explosion(e.x, e.y + 1, z, 4);
+        break;
+      case 'bridge':
+        this.onBridgeDestroyed(e);
+        break;
+    }
+    let points = e.points;
+    for (const t of extra) {
+      this.effects.explosion(t.x, t.y + 1, -t.d, 4);
+      points += t.points;
+    }
+    this.addScore(points * multiplier);
+  }
+
+  private onBridgeDestroyed(e: Entity): void {
+    const k = e.bridgeIndex!;
+    for (let i = 0; i < 6; i++) {
+      const bx = e.x - e.halfX * 0.7 + (i / 5) * e.halfX * 1.4;
+      this.effects.explosion(bx, BRIDGE_DECK_Y + 2, -e.d + (Math.random() - 0.5) * 4, 6);
+      this.effects.splashAt(bx, -e.d, 3.5);
+    }
+    this.shake = Math.max(this.shake, 0.8);
+    this.flash = Math.max(this.flash, 0.18);
+    this.bridgesDestroyed = Math.max(this.bridgesDestroyed, k);
+    this.entities.lastBridgeDestroyed = Math.max(this.entities.lastBridgeDestroyed, k);
+    this.checkpointD = e.d + 25;
+    this.sound.checkpoint();
+    let msg = `PONTE ${String(k).padStart(2, '0')} DESTRUÍDA`;
+    if (this.bombs < CONFIG.bomb.max) {
+      this.bombs++;
+      msg += ' · +1 BOMBA';
+    }
+    this.hud.flash(msg, 2);
+  }
+
+  private warnReinforcedBridge(): void {
+    const next = this.entities.nextBridge(this.d);
+    if (next?.reinforced && next.d - this.d < 380 && this.warnedBridge !== next.bridgeIndex) {
+      this.warnedBridge = next.bridgeIndex!;
+      this.hud.flash('PONTE REFORÇADA · USE A BOMBA', 2.5);
+    }
+  }
+
+  private addScore(points: number): void {
+    if (points <= 0) return;
+    this.score += points;
+    if (this.score > this.hiScore) this.hiScore = this.score;
+    while (this.score >= this.nextLifeAt) {
+      this.nextLifeAt += CONFIG.extraLifeEvery;
+      this.lives++;
+      this.hud.flash('VIDA EXTRA', 1.6);
+      this.sound.pickup();
+    }
+  }
+
+  /** Distância (m) de um ponto (x, d) até o jato. */
+  private distanceTo(x: number, d: number): number {
+    return Math.hypot(x - this.x, d - this.d);
+  }
+
+  /** Colisão 2D no plano da água: testa a cauda, o meio e o nariz do jato contra as margens. */
+  private hitsBank(): boolean {
+    const p = CONFIG.player;
+    for (const offset of [-p.halfLength, 0, p.halfLength]) {
+      const [left, right] = this.model.banks(this.d + offset);
+      if (this.x - p.halfWidth < left || this.x + p.halfWidth > right) return true;
+    }
+    return false;
+  }
+
+  private die(cause: string): void {
+    this.state = 'dying';
+    this.deathCause = cause;
+    this.deathTimer = 0;
+    this.lives -= 1;
+    this.shake = 1;
+    this.flash = 0.4;
+    this.jet.root.visible = false;
+    this.bombBay.hideReticle();
+    this.effects.explosion(this.x, CONFIG.player.altitude, -this.d, 7);
+    this.effects.splashAt(this.x, -this.d, 4);
+    this.sound.explosion(9, 0);
+    this.hud.flash(DEATH_MESSAGES[cause] ?? 'ABATIDO', 1.4);
+  }
+
+  private updateDying(dt: number): void {
+    this.deathTimer += dt;
+    if (this.deathTimer >= CONFIG.deathDuration) {
+      if (this.lives > 0) {
+        this.respawnAt(this.checkpointD);
+        this.state = 'playing';
+      } else {
+        this.gameOver();
+      }
+    }
+  }
+
+  // ---------- Estados ----------
+
+  private resetRun(): void {
+    this.lives = CONFIG.lives;
+    this.bombs = CONFIG.bomb.start;
+    this.score = 0;
+    this.nextLifeAt = CONFIG.extraLifeEvery;
+    this.bridgesDestroyed = 0;
+    this.checkpointD = 0;
+    this.warnedBridge = -1;
+    this.entities.lastBridgeDestroyed = 0;
+    this.respawnAt(0);
+  }
+
+  /**
+   * Coloca o jato no centro do rio na distância d, com tanque cheio, e reconstrói o trecho:
+   * inimigos à frente renascem nas mesmas posições, pontes já destruídas não.
+   */
+  private respawnAt(d: number): void {
+    this.d = this.prevD = d;
+    this.x = this.prevX = this.camX = this.model.center(d);
+    this.vx = 0;
+    this.speed = CONFIG.player.speedCruise;
+    this.fuel = 1;
+    this.bombCooldown = 0;
+    this.bombHeldPrev = false;
+    this.mouseTargetX = this.x;
+    this.throttleLever = 0;
+    this.jet.root.visible = true;
+    this.cannon.clear();
+    this.bombBay.clear();
+    this.enemyFire.clear();
+    this.effects.clear();
+    this.entities.clear();
+    this.entities.safeFrom = d;
+    this.entities.safeUntil = d + CONFIG.enemies.safeZone;
+    this.world.clear();
+    this.world.update(d);
+  }
+
+  private startRun(): void {
+    this.resetRun();
+    this.state = 'playing';
+    this.showScreen(null);
+    this.hud.show(true);
+    this.hud.flash('STAGE 01');
+  }
+
+  private gameOver(): void {
+    this.state = 'gameover';
+    this.input.releaseLock();
+    localStorage.setItem(HI_SCORE_KEY, String(Math.floor(this.hiScore)));
+    document.getElementById('gameover-score')!.textContent =
+      `Pontos: ${Math.floor(this.score)} · Pontes: ${this.bridgesDestroyed} · Recorde: ${Math.floor(this.hiScore)}`;
+    this.showScreen('screen-gameover');
+  }
+
+  private setPaused(paused: boolean): void {
+    if (paused && this.state !== 'paused') {
+      this.stateBeforePause = this.state;
+      this.state = 'paused';
+      this.input.releaseLock();
+      this.showScreen('screen-pause');
+    } else if (!paused && this.state === 'paused') {
+      this.state = this.stateBeforePause;
+      this.showScreen(null);
+      this.lastFrame = performance.now();
+    }
+  }
+
+  private enterFullscreen(): void {
+    const el = document.documentElement;
+    if (document.fullscreenElement || !el.requestFullscreen) return;
+    el.requestFullscreen({ navigationUI: 'hide' })
+      .then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+      .catch(() => {});
+  }
+
+  private showScreen(id: string | null): void {
+    this.input.showTouchUi(id === null && (this.state === 'playing' || this.state === 'dying'));
+    for (const sid of ['screen-menu', 'screen-pause', 'screen-gameover']) {
+      document.getElementById(sid)!.classList.toggle('hidden', sid !== id);
+    }
+  }
+
+  // ---------- Visual ----------
+
+  private updateVisuals(x: number, d: number, dt: number): void {
+    const p = CONFIG.player;
+    const z = -d;
+
+    const throttle = (this.speed - p.speedMin) / (p.speedMax - p.speedMin);
+    this.jet.root.position.set(x, p.altitude, z);
+    this.jet.pose((-this.vx / p.lateralSpeed) * 0.6, throttle, this.time);
+    this.cannon.render(p.altitude);
+    this.enemyFire.render(this.time);
+
+    // Câmera: atrás e acima, mirando um ponto à frente do jato.
+    const c = this.cam;
+    this.camX += (x * c.lateralFollow + this.model.center(d + c.lookAhead) * (1 - c.lateralFollow) - this.camX) * Math.min(1, dt * 4);
+    const pitch = THREE.MathUtils.degToRad(c.pitchDeg);
+    const target = this.tmpV.set(this.camX, 0, z - c.lookAhead);
+    const jitter = this.shake * this.shake * 1.6;
+    this.camera.position.set(
+      target.x + (Math.random() - 0.5) * jitter,
+      target.y + Math.sin(pitch) * c.distance + (Math.random() - 0.5) * jitter,
+      target.z + Math.cos(pitch) * c.distance,
+    );
+    this.camera.lookAt(target);
+    if (this.camera.fov !== c.fov) {
+      this.camera.fov = c.fov;
+      this.camera.updateProjectionMatrix();
+      this.updateParticleScale();
+    }
+    this.fog.near = c.fogNear;
+    this.fog.far = c.fogFar;
+
+    this.applyAtmosphere(d + c.lookAhead);
+    this.sun.position.copy(target).add(SUN_OFFSET);
+    this.sun.target.position.copy(target);
+    this.water.position.set(this.camX, 0, z - 300);
+
+    this.visibleRange = this.measureVisibleRange(d);
+
+    if (this.state !== 'menu') {
+      this.hud.update({
+        score: Math.floor(this.score),
+        hiScore: Math.floor(this.hiScore),
+        stage: this.bridgesDestroyed + 1,
+        sector: biomeOfSector(Math.floor(d / CONFIG.world.sectorLength)).label,
+        lives: this.lives,
+        bombs: this.bombs,
+        fuel: this.fuel,
+        speed: (this.speed - p.speedMin) / (p.speedMax - p.speedMin),
+        lever: this.input.pointerControl ? (this.throttleLever + 1) / 2 : null,
+      });
+    }
+  }
+
+  /** Céu, névoa, luzes e água do ambiente na distância d (misturados perto das pontes). */
+  private applyAtmosphere(d: number): void {
+    const a = atmosphereAt(d, this.atmosphere);
+    (this.scene.background as THREE.Color).copy(a.sky);
+    this.fog.color.copy(a.sky);
+    this.sun.color.copy(a.sun);
+    this.sun.intensity = a.sunIntensity;
+    this.hemi.color.copy(a.hemiSky);
+    this.hemi.groundColor.copy(a.hemiGround);
+    this.hemi.intensity = a.hemiIntensity;
+    (this.water.material as THREE.MeshStandardMaterial).color.copy(a.water);
+    shallowColor.value.copy(a.shallow);
+  }
+
+  /** Distância à frente do jato visível na borda superior da tela, limitada pela névoa. */
+  private measureVisibleRange(d: number): number {
+    this.camera.updateMatrixWorld();
+    this.raycaster.setFromCamera(new THREE.Vector2(0, 1), this.camera);
+    const hit = this.raycaster.ray.intersectPlane(this.waterPlane, new THREE.Vector3());
+    const fogLimit = this.cam.fogFar * 0.85;
+    if (!hit) return fogLimit;
+    const toHit = hit.distanceTo(this.camera.position);
+    const ahead = -hit.z - d;
+    return toHit > fogLimit ? ahead * (fogLimit / toHit) : ahead;
+  }
+
+  // ---------- Depuração ----------
+
+  private buildGui(): GUI {
+    const gui = new GUI({ title: 'Ajustes (G)' });
+    const cam = gui.addFolder('Câmera');
+    cam.add(this.cam, 'pitchDeg', 20, 89, 1).name('inclinação (°)');
+    cam.add(this.cam, 'distance', 30, 180, 1).name('distância');
+    cam.add(this.cam, 'fov', 20, 75, 1).name('FOV (°)');
+    cam.add(this.cam, 'lookAhead', -10, 90, 1).name('mira à frente');
+    cam.add(this.cam, 'lateralFollow', 0, 1, 0.05).name('segue jato (lateral)');
+    cam.add(this.cam, 'fogNear', 50, 600, 5).name('névoa início');
+    cam.add(this.cam, 'fogFar', 100, 1000, 5).name('névoa fim');
+    cam
+      .add({ reset: () => (Object.assign(this.cam, CONFIG.camera), gui.controllersRecursive().forEach((c) => c.updateDisplay())) }, 'reset')
+      .name('restaurar padrão');
+    cam.close();
+
+    const game = gui.addFolder('Jogo');
+    game.add(this.debug, 'invincible').name('invencível');
+    game.add(this.debug, 'infiniteFuel').name('combustível infinito');
+    game.add(this.debug, 'infiniteBombs').name('bombas infinitas');
+    game.add({ skip: () => this.skipToNextBridge() }, 'skip').name('ir para a próxima ponte');
+    game.add(this.debug, 'seed', 1, 99999, 1).name('semente do rio');
+    game.add({ regen: () => this.regenerate() }, 'regen').name('gerar novo rio');
+
+    const mouse = gui.addFolder('Mouse');
+    mouse.add(this.mouse, 'steerSensitivity', 0.01, 0.2, 0.005).name('sensibilidade lateral');
+    mouse.add(this.mouse, 'throttleSensitivity', 0.001, 0.015, 0.0005).name('sensibilidade aceleração');
+    mouse.add(this.mouse, 'invertY').name('inverter frente/trás');
+
+    const audio = gui.addFolder('Som');
+    audio.add(this.sound, 'volume', 0, 1, 0.05).name('volume').onChange(() => this.sound.applyVolume());
+    audio.add({ mute: () => this.sound.toggleMute() }, 'mute').name('ligar/desligar (M)');
+
+    const quality = gui.addFolder('Qualidade');
+    quality
+      .add(this.quality, 'preset', Object.keys(QUALITY))
+      .name('preset')
+      .onChange((q: Quality) => {
+        this.applyQuality(q);
+        quality.controllers.forEach((c) => c.updateDisplay());
+      });
+    quality.add(this.quality, 'auto').name('ajuste automático');
+    quality.add(this.quality, 'bloom').name('brilho (bloom)').onChange((on: boolean) => this.post.setBloom(on));
+    quality.add(this.quality, 'ao').name('oclusão (AO)').onChange((on: boolean) => this.post.setAO(on));
+    quality.add(this.quality, 'shadows').name('sombras').onChange((on: boolean) => this.setShadows(on));
+    return gui;
+  }
+
+  /**
+   * Se a média de quadros ficar abaixo de ~42 fps por 2 s durante o jogo, desce um nível de qualidade.
+   * Quadros muito longos (aba em segundo plano, travadas pontuais) são ignorados.
+   */
+  private autoQuality(dt: number): void {
+    if (!this.quality.auto || this.state !== 'playing' || document.hidden || dt >= 0.1) return;
+    this.frameTimeSum += dt;
+    if (++this.frameSamples < 120) return;
+    const avg = this.frameTimeSum / this.frameSamples;
+    this.frameSamples = 0;
+    this.frameTimeSum = 0;
+    if (avg <= 1 / 42) return;
+    const next: Quality | null = this.quality.preset === 'alto' ? 'médio' : this.quality.preset === 'médio' ? 'baixo' : null;
+    if (!next) return;
+    this.applyQuality(next);
+    this.gui.controllersRecursive().forEach((c) => c.updateDisplay());
+    this.hud.flash(`QUALIDADE: ${next.toUpperCase()}`, 1.5);
+  }
+
+  private applyQuality(q: Quality): void {
+    const preset = QUALITY[q];
+    this.quality.preset = q;
+    this.quality.bloom = preset.bloom;
+    this.quality.shadows = preset.shadows;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, preset.pixelRatio));
+    this.post.setBloom(preset.bloom);
+    this.post.setAO(preset.ao);
+    this.quality.ao = preset.ao;
+    this.post.setMsaa(preset.msaa);
+    if (this.sun.shadow.mapSize.x !== preset.shadowMap) {
+      this.sun.shadow.mapSize.set(preset.shadowMap, preset.shadowMap);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+    this.setShadows(preset.shadows);
+    this.resize();
+  }
+
+  private setShadows(on: boolean): void {
+    this.renderer.shadowMap.enabled = on;
+    this.scene.traverse((o) => {
+      if (o instanceof THREE.Mesh) (o.material as THREE.Material).needsUpdate = true;
+    });
+  }
+
+  private toggleDebug(): void {
+    const hidden = this.gui._hidden;
+    this.gui.show(hidden);
+    this.readout.classList.toggle('hidden', !hidden);
+  }
+
+  private skipToNextBridge(): void {
+    if (this.state !== 'playing') return;
+    const sl = CONFIG.world.sectorLength;
+    const next = (this.entities.lastBridgeDestroyed + 1) * sl;
+    this.respawnAt(Math.max(this.d, next - 220));
+  }
+
+  private regenerate(): void {
+    this.model = new RiverModel(this.debug.seed);
+    this.world.setModel(this.model);
+    this.entities.setModel(this.model);
+    if (this.state === 'menu') this.resetRun();
+    else this.startRun();
+  }
+
+  private updateReadout(): void {
+    if (this.readout.classList.contains('hidden')) return;
+    const w = this.model.width(this.d);
+    const seconds = this.visibleRange / Math.max(this.speed, 1);
+    const info = this.renderer.info.render;
+    const alive = this.entities.list.filter((e) => e.alive).length;
+    this.readout.textContent = [
+      `fps          ${this.fps.toFixed(0)}   draw calls ${info.calls}   tri ${(info.triangles / 1000).toFixed(0)}k`,
+      `distância    ${this.d.toFixed(0)} m   próxima ponte ${((this.entities.lastBridgeDestroyed + 1) * CONFIG.world.sectorLength - this.d).toFixed(0)} m`,
+      `velocidade   ${this.speed.toFixed(1)} m/s`,
+      `largura rio  ${w.toFixed(1)} m`,
+      `alcance      ${this.visibleRange.toFixed(0)} m à frente ≈ ${seconds.toFixed(1)} s de reação`,
+      `combustível  ${(this.fuel * 100).toFixed(0)}%${this.refueling ? '  (abastecendo)' : ''}`,
+      `entidades    ${alive}   bombas ${this.bombs}   partículas ${this.effects.particleCount}`,
+      `mouse        ${this.input.locked ? `capturado · alavanca ${(this.throttleLever * 100).toFixed(0)}%` : 'livre (clique para capturar)'}`,
+      `estado       ${this.state}${this.state === 'dying' ? ` (${this.deathCause})` : ''}`,
+    ].join('\n');
+  }
+
+  private resize(): void {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.post?.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.updateParticleScale();
+  }
+
+  private updateParticleScale(): void {
+    this.effects.setViewport(this.renderer.getDrawingBufferSize(new THREE.Vector2()).y, this.camera.fov);
+  }
+}
+
+const game = new Game(document.getElementById('game') as HTMLCanvasElement);
+if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game;
+document.getElementById('debug-readout')!.classList.remove('hidden');
