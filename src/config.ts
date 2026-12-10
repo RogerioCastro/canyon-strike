@@ -35,7 +35,8 @@ export const CONFIG = {
   fuel: {
     /** Fração do tanque gasta por segundo em velocidade de cruzeiro (tanque cheio ≈ 45 s). */
     drainPerSecond: 1 / 45,
-    refillPerSecond: 0.32,
+    /** Com o depósito de 3 tanques (≈ 23 m sobre ele): ~22% por passagem no cruzeiro. */
+    refillPerSecond: 0.37,
     lowThreshold: 0.25,
     criticalThreshold: 0.1,
     /** Probabilidade de um bloco de rio ter um depósito. */
@@ -43,8 +44,14 @@ export const CONFIG = {
   },
 
   camera: {
-    pitchDeg: 38,
-    distance: 85,
+    pitchDeg: 25,
+    distance: 110,
+    /**
+     * Enquadramento de referência: com qualquer inclinação/distância, o ponto mirado à frente
+     * é ajustado para o jato ficar na mesma altura da tela que teria a 38° e 85 m com `lookAhead`.
+     */
+    framePitchDeg: 38,
+    frameDistance: 85,
     fov: 50,
     lookAhead: 22,
     lateralFollow: 0.55,

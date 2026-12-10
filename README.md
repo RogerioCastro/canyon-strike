@@ -18,7 +18,7 @@ Abra http://localhost:5173. `npm run build` gera a versão estática em `dist/`.
 **Etapa 0 — base**
 - Rio procedural com semente fixa, gerado em blocos de 120 m à frente e descartado atrás.
 - Jato com movimento lateral e controle de velocidade; colisão 2D com as margens.
-- Combustível com consumo proporcional à velocidade; depósitos nas margens reabastecem ao sobrevoar.
+- Combustível com consumo proporcional à velocidade; depósitos nas margens reabastecem ao sobrevoar. Cada depósito tem 3 tanques (≈ 16 m de comprimento): uma passagem em velocidade de cruzeiro rende ≈ 20% do tanque.
 - HUD em HTML/CSS no estilo da referência; aviso "gire o aparelho" em retrato.
 
 **Etapa 1 — combate**
@@ -43,7 +43,7 @@ Abra http://localhost:5173. `npm run build` gera a versão estática em `dist/`.
 **Etapa 2½ — realismo (tudo feito em código, sem arquivos de modelo)**
 - **Texturas procedurais** geradas em canvas: pintura com painéis, rebites, sujeira, escorridos e desgaste; concreto; asfalto; rótulo "FUEL"; emblema fictício.
 - **Jato novo**: fuselagem por perfil de revolução, dorso cinza e ventre claro, naceles e entradas de ar, asas trapezoidais com bordas arredondadas, lemes duplos inclinados, cabine de vidro com verniz, bombas sob as asas.
-- **Lancha** com casco em V por seções (loft), convés, cabine envidraçada, torre de canhão, corrimão e radar. **Helicóptero** com fuselagem arredondada, asas com casulos de foguete, esquis e rotor de cauda animado. **Caminhão** com 3 eixos e lona. **Depósito** com flutuadores, faixas de perigo, escadas, guarda-corpo e tubulação. **Ponte** com laje de concreto, asfalto, meio-fio, longarinas e contraventamento.
+- **Lancha** com casco em V por seções (loft), convés, cabine envidraçada, torre de canhão, corrimão e radar. **Helicóptero** com fuselagem arredondada, asas com casulos de foguete, esquis e rotor de cauda animado. **Caminhão** com 3 eixos e lona. **Depósito** com três tanques, flutuadores, faixas de perigo, escadas, guarda-corpo e tubulação. **Ponte** com laje de concreto, asfalto, meio-fio, longarinas e contraventamento.
 - **Paredões** com granulado, estratos, rachaduras e relevo fino no shader (sem texturas); manchas na grama.
 - **Água rasa** esverdeada nos 10 m junto às margens, sob a espuma.
 - **Pinheiros** de cinco camadas irregulares que **balançam com o vento**; **arbustos**; pedras com facetas irregulares.
@@ -71,7 +71,7 @@ Custo por quadro medido num Mac (tela 2048×1536, com leitura síncrona da GPU, 
 
 Custo por quadro na etapa 3 (mesmo método, trecho de transição entre ambientes com tiros): alto ≈ 15 ms, médio ≈ 6 ms, baixo ≈ 3 ms.
 
-**Menu de opções** (botão OPÇÕES no menu e na pausa, ou tecla **O**): volume, som liga/desliga, qualidade (automática, alta, média, baixa), inclinação (25–70°) e distância (60–130 m) da câmera, sensibilidade lateral e de aceleração do mouse e do toque, inverter frente/trás. Cada mudança vale na hora e fica salva no navegador (`localStorage`); "Restaurar padrão" volta aos valores de fábrica. No celular deitado a tela cabe sem rolar. Ao mudar a câmera, o ponto que ela mira à frente se ajusta sozinho para o jato ficar sempre na mesma altura da tela.
+**Menu de opções** (botão OPÇÕES no menu e na pausa, ou tecla **O**): volume, som liga/desliga, qualidade (automática, alta, média, baixa), inclinação (25–70°, padrão 25°) e distância (60–130 m, padrão 110 m) da câmera, sensibilidade lateral e de aceleração do mouse e do toque, inverter frente/trás. Cada mudança vale na hora e fica salva no navegador (`localStorage`); "Restaurar padrão" volta aos valores de fábrica. No celular deitado a tela cabe sem rolar. Ao mudar a câmera, o ponto que ela mira à frente se ajusta sozinho para o jato ficar sempre na mesma altura da tela.
 
 Painel de ajuste (tecla **G**, para desenvolvimento): câmera, névoa, invencibilidade, combustível/bombas infinitos, "ir para a próxima ponte", semente do rio, som (volume, liga/desliga), qualidade (preset, bloom, sombras, AO).
 

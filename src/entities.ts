@@ -255,7 +255,7 @@ export class Entities {
       d,
       y: 0,
       halfX: 4.5,
-      halfD: 5.5,
+      halfD: 8.2,
       hp: 2,
       points: CONFIG.points.depot,
       air: false,

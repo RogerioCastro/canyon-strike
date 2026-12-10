@@ -409,15 +409,16 @@ export function makeTruck(): THREE.Group {
 const buildDepot = cached(() => {
   const g = new THREE.Group();
   // Flutuadores e plataforma de chapa com borda de segurança.
-  for (const x of [-3.3, 3.3]) g.add(rounded(2.0, 1.0, 11.2, 0.3, MATS.pontoon, x, 0.0, 0));
-  g.add(mesh(tiledBox(9, 0.5, 11, 3), MATS.platform, 0, 0.75, 0));
-  for (const z of [-5.45, 5.45]) g.add(mesh(tiledBox(9, 0.12, 0.15, 1), MATS.hazard, 0, 1.06, z));
-  for (const x of [-4.45, 4.45]) g.add(mesh(tiledBox(0.15, 0.12, 11, 1), MATS.hazard, x, 1.06, 0));
+  // Comprimento total ≈ 16,4 m (3 tanques); halfD do depósito em entities.ts acompanha.
+  for (const x of [-3.3, 3.3]) g.add(rounded(2.0, 1.0, 16.6, 0.3, MATS.pontoon, x, 0.0, 0));
+  g.add(mesh(tiledBox(9, 0.5, 16.4, 4), MATS.platform, 0, 0.75, 0));
+  for (const z of [-8.15, 8.15]) g.add(mesh(tiledBox(9, 0.12, 0.15, 1), MATS.hazard, 0, 1.06, z));
+  for (const x of [-4.45, 4.45]) g.add(mesh(tiledBox(0.15, 0.12, 16.4, 1), MATS.hazard, x, 1.06, 0));
 
-  // Dois tanques com rótulo, tampo em cúpula, passarela e escada.
+  // Três tanques com rótulo, tampo em cúpula, passarela e escada.
   const tank = new THREE.CylinderGeometry(2.1, 2.1, 3.6, 28, 1, true);
   const dome = new THREE.SphereGeometry(2.1, 28, 8, 0, Math.PI * 2, 0, Math.PI * 0.22);
-  for (const z of [-2.6, 2.6]) {
+  for (const z of [-5.2, 0, 5.2]) {
     g.add(mesh(tank, MATS.fuelTank, 0, 2.8, z));
     const top = mesh(dome, MATS.white, 0, 4.6 - 2.1 * Math.cos(Math.PI * 0.22), z);
     g.add(top);
@@ -431,15 +432,15 @@ const buildDepot = cached(() => {
     for (let y = 1.3; y < 4.6; y += 0.4) g.add(mesh(rod(V(2.2, y, z - 0.25), V(2.2, y, z + 0.25), 0.025, 4), MATS.steel));
   }
   // Tubulação entre os tanques e o ponto de abastecimento.
-  g.add(mesh(rod(V(-1.4, 1.35, -2.6), V(-1.4, 1.35, 2.6), 0.14, 8), MATS.yellow));
+  g.add(mesh(rod(V(-1.4, 1.35, -5.2), V(-1.4, 1.35, 5.2), 0.14, 8), MATS.yellow));
   g.add(mesh(rod(V(-1.4, 1.35, 0), V(-3.8, 1.35, 0), 0.14, 8), MATS.yellow));
   g.add(mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.5, 10), MATS.red, -3.8, 1.25, 0));
   // Cabeços de amarração.
   for (const [x, z] of [
-    [-4, -5],
-    [4, -5],
-    [-4, 5],
-    [4, 5],
+    [-4, -7.7],
+    [4, -7.7],
+    [-4, 7.7],
+    [4, 7.7],
   ]) {
     g.add(mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.45, 8), MATS.steelDark, x, 1.22, z));
   }

@@ -785,7 +785,7 @@ class Game {
     // sempre na mesma altura da tela (igual ao enquadramento padrão de CONFIG.camera).
     const base = CONFIG.camera;
     const lookAhead =
-      (c.lookAhead * Math.sin(THREE.MathUtils.degToRad(base.pitchDeg)) * c.distance) / (base.distance * Math.sin(pitch));
+      (c.lookAhead * Math.sin(THREE.MathUtils.degToRad(base.framePitchDeg)) * c.distance) / (base.frameDistance * Math.sin(pitch));
     this.camX += (x * c.lateralFollow + this.model.center(d + lookAhead) * (1 - c.lateralFollow) - this.camX) * Math.min(1, dt * 4);
     const target = this.tmpV.set(this.camX, 0, z - lookAhead);
     const jitter = this.shake * this.shake * 1.6;
