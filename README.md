@@ -2,6 +2,8 @@
 
 Shooter em 3D para navegador (Three.js + TypeScript + Vite). Visão do projeto e decisões em [ANALISE.md](ANALISE.md).
 
+**Jogar online:** https://rogeriocastro.github.io/canyon-strike/ — publicado automaticamente pelo GitHub Actions (`.github/workflows/deploy.yml`) a cada envio ao `main`. Na versão publicada o painel de ajuste começa fechado (tecla **G** abre).
+
 ## Rodar
 
 ```bash

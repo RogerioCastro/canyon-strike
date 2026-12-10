@@ -182,6 +182,8 @@ class Game {
 
     this.post = new PostFX(this.renderer, this.scene, this.camera);
     this.gui = this.buildGui();
+    // Na versão publicada o painel de ajuste começa fechado (tecla G abre).
+    if (!import.meta.env.DEV) this.gui.hide();
     window.addEventListener('resize', () => this.resize());
     window.addEventListener('keydown', (e) => {
       this.sound.unlock();
@@ -951,4 +953,4 @@ class Game {
 
 const game = new Game(document.getElementById('game') as HTMLCanvasElement);
 if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game;
-document.getElementById('debug-readout')!.classList.remove('hidden');
+if (import.meta.env.DEV) document.getElementById('debug-readout')!.classList.remove('hidden');
