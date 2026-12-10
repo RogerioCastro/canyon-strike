@@ -31,6 +31,11 @@ function loadRecords(): Record<string, number> {
   }
 }
 
+/** Recorde de pontos de um setor (0 se ainda não há). */
+export function sectorRecord(index: number): number {
+  return Number(loadRecords()[index]) || 0;
+}
+
 /**
  * Registra os pontos do setor. Devolve o recorde anterior (0 se não havia)
  * e se este resultado é o novo recorde.

@@ -13,6 +13,8 @@ const formatScore = (n: number) => {
 
 export interface SectorReport {
   index: number;
+  /** Setor ainda não concluído (mostrado na pausa antes da primeira ponte). */
+  inProgress: boolean;
   name: string;
   points: number;
   kills: number;
@@ -69,8 +71,8 @@ export class Hud {
     if (px !== null) this.threat.style.left = `${px.toFixed(0)}px`;
   }
 
-  /** Quadro de resultado do setor (null esconde). */
-  sectorReport(r: SectorReport | null): void {
+  /** Quadro de resultado do setor (null esconde). `animate` faz a entrada deslizando. */
+  sectorReport(r: SectorReport | null, animate = true): void {
     if (!r) {
       this.report.classList.remove('show');
       this.report.classList.add('hidden');
@@ -87,18 +89,23 @@ export class Hud {
       ['Vidas perdidas', String(r.deaths)],
     ];
     const name = r.name.replace(/ SECTOR$/, '');
-    const record = r.isRecord
+    const record = r.inProgress
+      ? `<div class="sr-record">Recorde do setor: ${r.previousRecord > 0 ? formatScore(r.previousRecord) : '—'}</div>`
+      : r.isRecord
       ? `<div class="sr-record new">NOVO RECORDE DO SETOR${r.previousRecord > 0 ? ` <span>(antes ${formatScore(r.previousRecord)})</span>` : ''}</div>`
       : `<div class="sr-record">Recorde do setor: ${formatScore(r.previousRecord)}</div>`;
     this.report.innerHTML =
-      `<div class="sr-title">SETOR ${pad2(r.index)} CONCLUÍDO</div>` +
-      `<div class="sr-sub">${name}${r.deaths === 0 ? ' · <span class="sr-perfect">SEM PERDER VIDAS</span>' : ''}</div>` +
+      `<div class="sr-title">SETOR ${pad2(r.index)} ${r.inProgress ? 'EM ANDAMENTO' : 'CONCLUÍDO'}</div>` +
+      `<div class="sr-sub">${name}${r.deaths === 0 && !r.inProgress ? ' · <span class="sr-perfect">SEM PERDER VIDAS</span>' : ''}</div>` +
       `<table>${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>` +
       record;
     this.report.classList.remove('hidden');
-    // Reinicia a animação de entrada.
-    this.report.classList.remove('show');
-    void this.report.offsetWidth;
+    this.report.classList.toggle('no-anim', !animate);
+    if (animate) {
+      // Reinicia a animação de entrada.
+      this.report.classList.remove('show');
+      void this.report.offsetWidth;
+    }
     this.report.classList.add('show');
   }
 

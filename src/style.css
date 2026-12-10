@@ -635,7 +635,11 @@ body.touch .only-pointer { display: none; }
 /* ---------- Resultado do setor (ao cruzar a ponte; não bloqueia o jogo) ---------- */
 
 .sector-report {
-  position: absolute;
+  /* Fora do #hud: acima das telas de pausa (z auto) e abaixo da de opções (30). */
+  position: fixed;
+  z-index: 25;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   left: calc(var(--hud-scale) * 2);
   top: 50%;
   transform: translate(-120%, -50%);
@@ -652,6 +656,9 @@ body.touch .only-pointer { display: none; }
 .sector-report.show {
   transform: translate(0, -50%);
   opacity: 1;
+}
+.sector-report.no-anim {
+  transition: none;
 }
 .sr-title {
   font-size: 1.35em;
@@ -697,4 +704,12 @@ body.touch .only-pointer { display: none; }
 }
 @media (max-height: 480px) {
   .sector-report { font-size: 11px; min-width: 15em; }
+}
+
+/* Pausa com o quadro de resultado à esquerda: o conteúdo da pausa vai para a direita. */
+#screen-pause.with-report {
+  padding-left: calc(var(--hud-scale) * 34);
+}
+@media (max-height: 480px) {
+  #screen-pause.with-report { padding-left: 200px; }
 }

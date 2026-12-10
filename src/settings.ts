@@ -19,6 +19,8 @@ export interface Settings {
   cameraPitch: number;
   /** Distância da câmera ao jato, em metros. */
   cameraDistance: number;
+  /** Mostrar o quadro de resultado ao cruzar cada ponte (na pausa ele aparece sempre). */
+  showSectorReport: boolean;
 }
 
 /** Faixas oferecidas no menu (fora delas o paredão tapa a vista ou o jato fica pequeno demais). */
@@ -35,6 +37,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   touchThrottle: 1,
   cameraPitch: CONFIG.camera.pitchDeg,
   cameraDistance: CONFIG.camera.distance,
+  showSectorReport: true,
 };
 
 const KEY = 'canyon-strike.settings';

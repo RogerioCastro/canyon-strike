@@ -3,7 +3,8 @@ import GUI from 'lil-gui';
 import { CONFIG, type CameraSettings } from './config';
 import { Sound } from './audio';
 import { OptionsScreen } from './options';
-import { newSectorStats, recordSector, type SectorStats } from './sectorstats';
+import { newSectorStats, recordSector, sectorRecord, type SectorStats } from './sectorstats';
+import type { SectorReport } from './hud';
 import { loadSettings, saveSettings, type Settings } from './settings';
 import { Effects } from './effects';
 import { EnemyFire, type FireEvents } from './enemyfire';
@@ -111,6 +112,10 @@ class Game {
   private sectorStats: SectorStats = newSectorStats(1, 0, 0);
   /** Segundos restantes do quadro de resultado na tela (0 = escondido). */
   private sectorReportTimer = 0;
+  /** Último setor concluído (mostrado também na pausa). */
+  private lastReport: SectorReport | null = null;
+  /** O que o quadro está mostrando agora, para só redesenhar quando muda. */
+  private reportShown = '';
   private warnedBridge = -1;
   private warnedArmored: Entity | null = null;
   private deathTimer = 0;
@@ -200,7 +205,10 @@ class Game {
     // Menu de opções: aberto pelo botão OPÇÕES (menu e pausa) ou pela tecla O.
     this.options = new OptionsScreen(this.settings);
     this.options.onChange = () => this.applySettings();
-    this.options.onClose = (returnTo) => this.showScreen(returnTo);
+    this.options.onClose = (returnTo) => {
+      this.showScreen(returnTo);
+      this.refreshSectorReport();
+    };
     for (const b of document.querySelectorAll<HTMLElement>('[data-open-options]')) {
       b.addEventListener('click', () => {
         b.blur(); // senão Enter/Espaço depois reabririam pelo botão
@@ -376,7 +384,7 @@ class Game {
     if (this.bridgesDestroyed >= k && this.d > k * CONFIG.world.sectorLength + CONFIG.player.halfLength) this.completeSector();
     if (this.sectorReportTimer > 0) {
       this.sectorReportTimer -= dt;
-      if (this.sectorReportTimer <= 0) this.hud.sectorReport(null);
+      if (this.sectorReportTimer <= 0) this.refreshSectorReport();
     }
 
     // Combustível: gasta mais quanto mais rápido; depósito intacto reabastece.
@@ -612,21 +620,53 @@ class Game {
     const st = this.sectorStats;
     const points = Math.floor(this.score - st.startScore);
     const { previous, isRecord } = recordSector(st.index, points);
-    this.hud.sectorReport({
+    this.lastReport = this.buildReport(st, false);
+    this.lastReport.previousRecord = previous;
+    this.lastReport.isRecord = isRecord;
+    this.sectorReportTimer = CONFIG.sectorReportSeconds;
+    this.sectorStats = newSectorStats(st.index + 1, this.score, this.time);
+    this.reportShown = ''; // resultado novo: entra de novo, mesmo se já havia um na tela
+    this.refreshSectorReport();
+  }
+
+  private buildReport(st: SectorStats, inProgress: boolean): SectorReport {
+    return {
       index: st.index,
+      inProgress,
       name: biomeOfSector(st.index - 1).label,
-      points,
+      points: Math.floor(this.score - st.startScore),
       kills: st.kills,
       depots: this.depotCount(st),
       bombsUsed: st.bombsUsed,
       fuelAdded: st.fuelAdded,
       seconds: this.time - st.startTime,
       deaths: st.deaths,
-      previousRecord: previous,
-      isRecord,
-    });
-    this.sectorReportTimer = CONFIG.sectorReportSeconds;
-    this.sectorStats = newSectorStats(st.index + 1, this.score, this.time);
+      previousRecord: sectorRecord(st.index),
+      isRecord: false,
+    };
+  }
+
+  /**
+   * Decide o que o quadro de resultado mostra: na pausa, sempre (o último setor concluído
+   * ou, antes da primeira ponte, o setor em andamento); em jogo, só nos segundos depois de
+   * cruzar a ponte e se a opção estiver ligada; no menu, fim de jogo e opções, nada.
+   */
+  private refreshSectorReport(): void {
+    let report: SectorReport | null = null;
+    let key = '';
+    if (this.state === 'paused' && !this.options.isOpen) {
+      report = this.lastReport ?? this.buildReport(this.sectorStats, true);
+      key = `${report.index}:${report.inProgress}`;
+    } else if ((this.state === 'playing' || this.state === 'dying') && this.settings.showSectorReport && this.sectorReportTimer > 0 && this.lastReport) {
+      report = this.lastReport;
+      key = `${report.index}:false`;
+    }
+    // Na pausa o texto da tela de pausa se desloca para a direita, para não ficar sob o quadro.
+    document.getElementById('screen-pause')!.classList.toggle('with-report', this.state === 'paused' && report !== null);
+    if (key === this.reportShown) return;
+    // Só anima a entrada quando o quadro não estava na tela.
+    this.hud.sectorReport(report, this.reportShown === '');
+    this.reportShown = key;
   }
 
   private warnReinforcedBridge(): void {
@@ -704,7 +744,7 @@ class Game {
     this.sectorStats = newSectorStats(1, 0, this.time);
     this.entities.depotsSeen.clear();
     this.sectorReportTimer = 0;
-    this.hud.sectorReport(null);
+    this.lastReport = null;
     this.warnedBridge = -1;
     this.entities.lastBridgeDestroyed = 0;
     this.respawnAt(0);
@@ -742,13 +782,14 @@ class Game {
     this.showScreen(null);
     this.hud.show(true);
     this.hud.flash('STAGE 01');
+    this.refreshSectorReport();
   }
 
   private gameOver(): void {
     this.state = 'gameover';
     this.input.releaseLock();
     this.sectorReportTimer = 0;
-    this.hud.sectorReport(null);
+    this.refreshSectorReport();
     localStorage.setItem(HI_SCORE_KEY, String(Math.floor(this.hiScore)));
     document.getElementById('gameover-score')!.textContent =
       `Pontos: ${Math.floor(this.score)} · Pontes: ${this.bridgesDestroyed} · Recorde: ${Math.floor(this.hiScore)}`;
@@ -766,6 +807,7 @@ class Game {
       this.showScreen(null);
       this.lastFrame = performance.now();
     }
+    this.refreshSectorReport();
   }
 
   private enterFullscreen(): void {
@@ -782,6 +824,7 @@ class Game {
     // A tecla O que abriu não pode ser lida no mesmo quadro como "fechar".
     this.input.consume('KeyO', 'Enter', 'NumpadEnter');
     this.options.open(current);
+    this.refreshSectorReport();
   }
 
   private toggleMute(): void {

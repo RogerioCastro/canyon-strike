@@ -23,6 +23,7 @@ export class OptionsScreen {
     this.slider('opt-cam-pitch', () => this.settings.cameraPitch, (v) => (this.settings.cameraPitch = v), '°');
     this.slider('opt-cam-distance', () => this.settings.cameraDistance, (v) => (this.settings.cameraDistance = v), ' m');
     this.toggle('opt-muted', () => !this.settings.muted, (on) => (this.settings.muted = !on), 'LIGADO', 'DESLIGADO');
+    this.toggle('opt-sector-report', () => this.settings.showSectorReport, (on) => (this.settings.showSectorReport = on), 'EXIBIR', 'OCULTAR');
     this.toggle('opt-invert', () => this.settings.invertY, (on) => (this.settings.invertY = on), 'SIM', 'NÃO');
 
     const quality = $('opt-quality');
