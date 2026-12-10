@@ -26,6 +26,8 @@ export class Input {
   private steerLast = { x: 0, y: 0 };
   /** Mesmos valores de sensibilidade do mouse, usados para converter o arrasto (m/px e alavanca/px). */
   mouseScale = { steer: 0.06, throttle: 0.004 };
+  /** Multiplicadores de sensibilidade do toque (opções do jogador). */
+  touchSensitivity = { steer: 1, throttle: 1 };
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     document.addEventListener('mousemove', (e) => {
@@ -117,8 +119,8 @@ export class Input {
       this.steerLast = { x: e.clientX, y: e.clientY };
       const metersPerPx = 40 / Math.max(200, steer.clientWidth);
       const leverPerPx = 2 / Math.max(200, window.innerHeight * 0.4);
-      this.mouseDX += (dx * metersPerPx) / this.mouseScale.steer;
-      this.mouseDY += (dy * leverPerPx) / this.mouseScale.throttle;
+      this.mouseDX += (dx * metersPerPx * this.touchSensitivity.steer) / this.mouseScale.steer;
+      this.mouseDY += (dy * leverPerPx * this.touchSensitivity.throttle) / this.mouseScale.throttle;
       knob.style.left = `${e.clientX}px`;
       knob.style.top = `${e.clientY - steer.getBoundingClientRect().top}px`;
     });

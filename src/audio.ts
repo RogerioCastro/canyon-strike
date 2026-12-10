@@ -22,7 +22,7 @@ export class Sound {
   private engine: { gain: GainNode; roarFilter: BiquadFilterNode; whine: OscillatorNode[]; whineGain: GainNode } | null = null;
   private alarmTimer = 0;
   private refuelTimer = 0;
-  private muted = localStorage.getItem('canyon-strike.muted') === '1';
+  private muted = false;
   /** Volume geral (0–1), ajustável no painel. */
   volume = 0.8;
 
@@ -40,11 +40,9 @@ export class Sound {
     if (this.ctx.state === 'suspended') void this.ctx.resume();
   }
 
-  toggleMute(): boolean {
-    this.muted = !this.muted;
-    localStorage.setItem('canyon-strike.muted', this.muted ? '1' : '0');
+  setMuted(muted: boolean): void {
+    this.muted = muted;
     this.applyVolume();
-    return this.muted;
   }
 
   applyVolume(): void {

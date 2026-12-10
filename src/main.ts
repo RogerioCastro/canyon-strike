@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import GUI from 'lil-gui';
 import { CONFIG, type CameraSettings } from './config';
 import { Sound } from './audio';
+import { OptionsScreen } from './options';
+import { loadSettings, saveSettings, type Settings } from './settings';
 import { Effects } from './effects';
 import { EnemyFire, type FireEvents } from './enemyfire';
 import { Entities, type Entity } from './entities';
@@ -64,6 +66,9 @@ class Game {
   private input: Input;
   private hud = new Hud();
   private sound = new Sound();
+  /** Preferências do jogador (menu de opções), salvas no navegador. */
+  private settings: Settings = loadSettings();
+  private options: OptionsScreen;
 
   private cam: CameraSettings = { ...CONFIG.camera };
   private mouse: { steerSensitivity: number; throttleSensitivity: number; invertY: boolean; maxLead: number } = { ...CONFIG.mouse };
@@ -184,11 +189,23 @@ class Game {
     this.gui = this.buildGui();
     // Na versão publicada o painel de ajuste começa fechado (tecla G abre).
     if (!import.meta.env.DEV) this.gui.hide();
+
+    // Menu de opções: aberto pelo botão OPÇÕES (menu e pausa) ou pela tecla O.
+    this.options = new OptionsScreen(this.settings);
+    this.options.onChange = () => this.applySettings();
+    this.options.onClose = (returnTo) => this.showScreen(returnTo);
+    for (const b of document.querySelectorAll<HTMLElement>('[data-open-options]')) {
+      b.addEventListener('click', () => {
+        b.blur(); // senão Enter/Espaço depois reabririam pelo botão
+        this.openOptions();
+      });
+    }
     window.addEventListener('resize', () => this.resize());
     window.addEventListener('keydown', (e) => {
       this.sound.unlock();
       if (e.code === 'KeyG') this.toggleDebug();
-      if (e.code === 'KeyM') this.hud.flash(this.sound.toggleMute() ? 'SOM DESLIGADO' : 'SOM LIGADO', 1);
+      if (e.code === 'KeyM') this.toggleMute();
+      if (e.code === 'KeyO' && (this.state === 'menu' || this.state === 'paused' || this.state === 'gameover') && !this.options.isOpen) this.openOptions();
     });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.state === 'playing') this.setPaused(true);
@@ -199,7 +216,7 @@ class Game {
     document.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch') return;
       this.sound.unlock();
-      if ((e.target as HTMLElement).closest('.lil-gui, #touch-ui')) return;
+      if ((e.target as HTMLElement).closest('.lil-gui, #touch-ui, .menu-btn') || this.options.isOpen) return;
       if (this.state === 'menu' || this.state === 'gameover') {
         this.enterFullscreen();
         this.startRun();
@@ -211,7 +228,7 @@ class Game {
       // Ignora o clique de mouse que o navegador simula logo depois de um toque.
       if (performance.now() - this.input.lastTouch < 800) return;
       this.sound.unlock();
-      if ((e.target as HTMLElement).closest('.lil-gui')) return;
+      if ((e.target as HTMLElement).closest('.lil-gui, .menu-btn') || this.options.isOpen) return;
       if (e.button !== 0 && e.button !== 2) return;
       if (this.state === 'menu' || this.state === 'gameover') this.startRun();
       else if (this.state === 'paused') this.setPaused(false);
@@ -228,6 +245,7 @@ class Game {
       }
     };
 
+    this.applySettings();
     this.resize();
     this.resetRun();
     requestAnimationFrame((t) => this.frame(t));
@@ -274,6 +292,12 @@ class Game {
   }
 
   private handleStateInput(): void {
+    if (this.options.isOpen) {
+      // Com as opções abertas, Esc (ou O) volta; nada começa nem continua a partida por trás.
+      if (this.input.consume('Escape', 'KeyO')) this.options.close();
+      this.input.consume('Enter', 'NumpadEnter', 'KeyP');
+      return;
+    }
     switch (this.state) {
       case 'menu':
       case 'gameover':
@@ -693,7 +717,47 @@ class Game {
       .catch(() => {});
   }
 
-  private showScreen(id: string | null): void {
+  private openOptions(): void {
+    const current = ['screen-menu', 'screen-pause', 'screen-gameover'].find((id) => !document.getElementById(id)!.classList.contains('hidden')) ?? null;
+    this.showScreen(null, false);
+    // A tecla O que abriu não pode ser lida no mesmo quadro como "fechar".
+    this.input.consume('KeyO', 'Enter', 'NumpadEnter');
+    this.options.open(current);
+  }
+
+  private toggleMute(): void {
+    this.settings.muted = !this.settings.muted;
+    saveSettings(this.settings);
+    this.applySettings();
+    this.options.render();
+    this.hud.flash(this.settings.muted ? 'SOM DESLIGADO' : 'SOM LIGADO', 1);
+  }
+
+  /** Aplica as preferências do jogador (som, qualidade, mouse, toque). */
+  private applySettings(): void {
+    const s = this.settings;
+    this.sound.volume = s.volume;
+    this.sound.setMuted(s.muted);
+    this.mouse.steerSensitivity = CONFIG.mouse.steerSensitivity * s.mouseSteer;
+    this.mouse.throttleSensitivity = CONFIG.mouse.throttleSensitivity * s.mouseThrottle;
+    this.mouse.invertY = s.invertY;
+    // O toque é convertido em "pixels de mouse": a escala acompanha a sensibilidade atual do mouse.
+    this.input.mouseScale = { steer: this.mouse.steerSensitivity, throttle: this.mouse.throttleSensitivity };
+    this.input.touchSensitivity = { steer: s.touchSteer, throttle: s.touchThrottle };
+    const auto = s.quality === 'auto';
+    const preset: Quality = auto ? 'alto' : s.quality as Quality;
+    // Na automática, só volta para alto se o jogador acabou de escolher; a descida automática é mantida.
+    if (auto !== this.quality.auto || (!auto && preset !== this.quality.preset)) this.applyQuality(preset);
+    this.quality.auto = auto;
+    this.gui?.controllersRecursive().forEach((c) => c.updateDisplay());
+  }
+
+  private showScreen(id: string | null, touchUi = true): void {
+    if (!touchUi) {
+      for (const sid of ['screen-menu', 'screen-pause', 'screen-gameover']) document.getElementById(sid)!.classList.add('hidden');
+      this.input.showTouchUi(false);
+      return;
+    }
     this.input.showTouchUi(id === null && (this.state === 'playing' || this.state === 'dying'));
     for (const sid of ['screen-menu', 'screen-pause', 'screen-gameover']) {
       document.getElementById(sid)!.classList.toggle('hidden', sid !== id);
@@ -834,7 +898,7 @@ class Game {
 
     const audio = gui.addFolder('Som');
     audio.add(this.sound, 'volume', 0, 1, 0.05).name('volume').onChange(() => this.sound.applyVolume());
-    audio.add({ mute: () => this.sound.toggleMute() }, 'mute').name('ligar/desligar (M)');
+    audio.add({ mute: () => this.toggleMute() }, 'mute').name('ligar/desligar (M)');
 
     const quality = gui.addFolder('Qualidade');
     quality

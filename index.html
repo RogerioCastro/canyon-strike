@@ -60,6 +60,7 @@
       <h1>CANYON STRIKE</h1>
       <p class="subtitle">Protótipo · Etapa 3</p>
       <p class="blink"><span class="only-pointer">Clique ou pressione <kbd>Enter</kbd></span><span class="only-touch">Toque na tela</span> para começar</p>
+      <button class="menu-btn" data-open-options>OPÇÕES <kbd class="only-pointer">O</kbd></button>
       <div class="controls-grid">
         <table class="controls">
           <tr><th colspan="2">Mouse</th></tr>
@@ -77,6 +78,7 @@
           <tr><td><kbd>Shift</kbd> / <kbd>K</kbd></td><td>Bomba (segure e solte)</td></tr>
           <tr><td><kbd>Esc</kbd> / <kbd>P</kbd></td><td>Pausa</td></tr>
           <tr><td><kbd>M</kbd></td><td>Som liga/desliga</td></tr>
+          <tr><td><kbd>O</kbd></td><td>Opções (no menu e na pausa)</td></tr>
           <tr><td><kbd>G</kbd></td><td>Painel de ajuste</td></tr>
         </table>
         <table class="controls only-touch">
@@ -92,6 +94,46 @@
     <div id="screen-pause" class="screen hidden">
       <h2>PAUSA</h2>
       <p><span class="only-pointer">Clique para continuar com o mouse, ou pressione <kbd>Enter</kbd> / <kbd>P</kbd></span><span class="only-touch">Toque para continuar</span></p>
+      <button class="menu-btn" data-open-options>OPÇÕES <kbd class="only-pointer">O</kbd></button>
+    </div>
+
+    <div id="screen-options" class="screen options hidden">
+      <h2>OPÇÕES</h2>
+      <div class="options-panel">
+        <section>
+          <h3>Som</h3>
+          <label class="opt-row"><span>Volume</span><input type="range" id="opt-volume" min="0" max="100" step="5" /><output id="opt-volume-out"></output></label>
+          <div class="opt-row"><span>Som</span><button class="opt-toggle" id="opt-muted"></button><span></span></div>
+        </section>
+        <section>
+          <h3>Imagem</h3>
+          <div class="opt-row opt-row-wide">
+            <span>Qualidade</span>
+            <div class="opt-segment" id="opt-quality">
+              <button data-value="auto">Automática</button>
+              <button data-value="alto">Alta</button>
+              <button data-value="médio">Média</button>
+              <button data-value="baixo">Baixa</button>
+            </div>
+          </div>
+        </section>
+        <section>
+          <h3>Mouse</h3>
+          <label class="opt-row"><span>Sensibilidade lateral</span><input type="range" id="opt-mouse-steer" min="25" max="250" step="5" /><output id="opt-mouse-steer-out"></output></label>
+          <label class="opt-row"><span>Sensibilidade aceleração</span><input type="range" id="opt-mouse-throttle" min="25" max="250" step="5" /><output id="opt-mouse-throttle-out"></output></label>
+          <div class="opt-row"><span>Inverter frente / trás</span><button class="opt-toggle" id="opt-invert"></button><span></span></div>
+        </section>
+        <section>
+          <h3>Toque</h3>
+          <label class="opt-row"><span>Sensibilidade lateral</span><input type="range" id="opt-touch-steer" min="25" max="250" step="5" /><output id="opt-touch-steer-out"></output></label>
+          <label class="opt-row"><span>Sensibilidade aceleração</span><input type="range" id="opt-touch-throttle" min="25" max="250" step="5" /><output id="opt-touch-throttle-out"></output></label>
+        </section>
+      </div>
+      <div class="options-actions">
+        <button class="menu-btn" id="opt-reset">Restaurar padrão</button>
+        <button class="menu-btn primary" id="opt-back">Voltar <kbd class="only-pointer">Esc</kbd></button>
+      </div>
+      <p class="opt-note">As opções ficam salvas neste navegador.</p>
     </div>
 
     <div id="screen-gameover" class="screen hidden">

@@ -71,7 +71,9 @@ Custo por quadro medido num Mac (tela 2048×1536, com leitura síncrona da GPU, 
 
 Custo por quadro na etapa 3 (mesmo método, trecho de transição entre ambientes com tiros): alto ≈ 15 ms, médio ≈ 6 ms, baixo ≈ 3 ms.
 
-Painel de ajuste (tecla **G**): câmera, névoa, invencibilidade, combustível/bombas infinitos, "ir para a próxima ponte", semente do rio, som (volume, liga/desliga), qualidade (preset, bloom, sombras, AO).
+**Menu de opções** (botão OPÇÕES no menu e na pausa, ou tecla **O**): volume, som liga/desliga, qualidade (automática, alta, média, baixa), sensibilidade lateral e de aceleração do mouse e do toque, inverter frente/trás. Cada mudança vale na hora e fica salva no navegador (`localStorage`); "Restaurar padrão" volta aos valores de fábrica. No celular deitado a tela cabe sem rolar.
+
+Painel de ajuste (tecla **G**, para desenvolvimento): câmera, névoa, invencibilidade, combustível/bombas infinitos, "ir para a próxima ponte", semente do rio, som (volume, liga/desliga), qualidade (preset, bloom, sombras, AO).
 
 ## Estrutura
 
@@ -92,6 +94,7 @@ Painel de ajuste (tecla **G**): câmera, névoa, invencibilidade, combustível/b
 | `src/main.ts` | Ciclo de jogo (passo fixo de 60 Hz), estados, combate, câmera, painel de ajuste |
 | `src/hud.ts`, `src/style.css` | Interface |
 | `src/input.ts` | Teclado, gamepad, mouse (Pointer Lock) e toque |
+| `src/settings.ts`, `src/options.ts` | Preferências do jogador (salvas no navegador) e tela de opções |
 | `src/audio.ts` | Som sintetizado (motor, armas, explosões, alarmes) |
 | `src/enemyfire.ts` | Tiros inimigos: aviso, projéteis, colisão e quase-acertos |
 | `src/biomes.ts` | Ambientes por setor (paletas, vegetação, atmosfera) e mistura entre eles |
