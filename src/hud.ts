@@ -11,6 +11,22 @@ const formatScore = (n: number) => {
   return `${s.slice(0, -3)},${s.slice(-3)}`;
 };
 
+export interface SectorReport {
+  index: number;
+  name: string;
+  points: number;
+  kills: number;
+  depots: { total: number; intact: number };
+  bombsUsed: number;
+  fuelAdded: number;
+  seconds: number;
+  deaths: number;
+  previousRecord: number;
+  isRecord: boolean;
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
 export class Hud {
   private root = $('hud');
   private score = $('hud-score');
@@ -25,6 +41,7 @@ export class Hud {
   private speedLever = $('hud-speed-lever');
   private warning = $('hud-warning') as unknown as SVGElement;
   private toast = $('toast');
+  private report = $('sector-report');
   private segments: HTMLDivElement[] = [];
   private toastTimer = 0;
   private last = { score: -1, hi: -1, stage: -1, lives: -1, bombs: -1, fuelOn: -1, critical: false, warn: '' };
@@ -50,6 +67,39 @@ export class Hud {
   threatAt(px: number | null): void {
     this.threat.classList.toggle('hidden', px === null);
     if (px !== null) this.threat.style.left = `${px.toFixed(0)}px`;
+  }
+
+  /** Quadro de resultado do setor (null esconde). */
+  sectorReport(r: SectorReport | null): void {
+    if (!r) {
+      this.report.classList.remove('show');
+      this.report.classList.add('hidden');
+      return;
+    }
+    const time = `${Math.floor(r.seconds / 60)}:${pad2(Math.floor(r.seconds % 60))}`;
+    const rows: [string, string][] = [
+      ['Pontos no setor', formatScore(r.points)],
+      ['Inimigos abatidos', String(r.kills)],
+      ['Depósitos preservados', r.depots.total > 0 ? `${r.depots.intact} de ${r.depots.total}` : '—'],
+      ['Bombas usadas', String(r.bombsUsed)],
+      ['Combustível abastecido', `${Math.round(r.fuelAdded * 100)}%`],
+      ['Tempo', time],
+      ['Vidas perdidas', String(r.deaths)],
+    ];
+    const name = r.name.replace(/ SECTOR$/, '');
+    const record = r.isRecord
+      ? `<div class="sr-record new">NOVO RECORDE DO SETOR${r.previousRecord > 0 ? ` <span>(antes ${formatScore(r.previousRecord)})</span>` : ''}</div>`
+      : `<div class="sr-record">Recorde do setor: ${formatScore(r.previousRecord)}</div>`;
+    this.report.innerHTML =
+      `<div class="sr-title">SETOR ${pad2(r.index)} CONCLUÍDO</div>` +
+      `<div class="sr-sub">${name}${r.deaths === 0 ? ' · <span class="sr-perfect">SEM PERDER VIDAS</span>' : ''}</div>` +
+      `<table>${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>` +
+      record;
+    this.report.classList.remove('hidden');
+    // Reinicia a animação de entrada.
+    this.report.classList.remove('show');
+    void this.report.offsetWidth;
+    this.report.classList.add('show');
   }
 
   show(visible: boolean): void {

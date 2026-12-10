@@ -71,6 +71,8 @@ Custo por quadro medido num Mac (tela 2048×1536, com leitura síncrona da GPU, 
 
 Custo por quadro na etapa 3 (mesmo método, trecho de transição entre ambientes com tiros): alto ≈ 15 ms, médio ≈ 6 ms, baixo ≈ 3 ms.
 
+**Resultado do setor**: ao cruzar a ponte destruída que fecha um setor, um quadro entra pela esquerda (sobre o paredão, sem pausar nem tapar o rio) e fica 7 s (`CONFIG.sectorReportSeconds`). Mostra pontos no setor, inimigos abatidos, depósitos preservados, bombas usadas, combustível abastecido, tempo e vidas perdidas ("SEM PERDER VIDAS" quando zero), e o recorde de pontos daquele setor, salvo no navegador ("NOVO RECORDE DO SETOR" quando bate). As mortes no meio do setor continuam contando: o setor só fecha ao cruzar a ponte.
+
 **Menu de opções** (botão OPÇÕES no menu e na pausa, ou tecla **O**): volume, som liga/desliga, qualidade (automática, alta, média, baixa), inclinação (25–70°, padrão 25°) e distância (60–130 m, padrão 110 m) da câmera, sensibilidade lateral e de aceleração do mouse e do toque, inverter frente/trás. Cada mudança vale na hora e fica salva no navegador (`localStorage`); "Restaurar padrão" volta aos valores de fábrica. No celular deitado a tela cabe sem rolar. Ao mudar a câmera, o ponto que ela mira à frente se ajusta sozinho para o jato ficar sempre na mesma altura da tela.
 
 Painel de ajuste (tecla **G**, para desenvolvimento): câmera, névoa, invencibilidade, combustível/bombas infinitos, "ir para a próxima ponte", semente do rio, som (volume, liga/desliga), qualidade (preset, bloom, sombras, AO).
@@ -94,6 +96,7 @@ Painel de ajuste (tecla **G**, para desenvolvimento): câmera, névoa, invencibi
 | `src/main.ts` | Ciclo de jogo (passo fixo de 60 Hz), estados, combate, câmera, painel de ajuste |
 | `src/hud.ts`, `src/style.css` | Interface |
 | `src/input.ts` | Teclado, gamepad, mouse (Pointer Lock) e toque |
+| `src/sectorstats.ts` | Estatísticas por setor e recordes por setor |
 | `src/settings.ts`, `src/options.ts` | Preferências do jogador (salvas no navegador) e tela de opções |
 | `src/audio.ts` | Som sintetizado (motor, armas, explosões, alarmes) |
 | `src/enemyfire.ts` | Tiros inimigos: aviso, projéteis, colisão e quase-acertos |

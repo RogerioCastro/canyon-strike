@@ -43,6 +43,9 @@ export const CONFIG = {
     depotChance: 0.6,
   },
 
+  /** Segundos que o quadro de resultado do setor fica na tela depois de cruzar a ponte. */
+  sectorReportSeconds: 7,
+
   camera: {
     pitchDeg: 25,
     distance: 110,

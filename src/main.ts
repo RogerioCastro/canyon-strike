@@ -3,6 +3,7 @@ import GUI from 'lil-gui';
 import { CONFIG, type CameraSettings } from './config';
 import { Sound } from './audio';
 import { OptionsScreen } from './options';
+import { newSectorStats, recordSector, type SectorStats } from './sectorstats';
 import { loadSettings, saveSettings, type Settings } from './settings';
 import { Effects } from './effects';
 import { EnemyFire, type FireEvents } from './enemyfire';
@@ -26,6 +27,8 @@ const STEP = 1 / 60;
 /** Posição do sol em relação ao ponto que a câmera mira: baixo, à esquerda e um pouco à frente. */
 const SUN_OFFSET = new THREE.Vector3(-95, 60, -40);
 const HI_SCORE_KEY = 'canyon-strike.hiScore';
+/** Tipos que contam como inimigos abatidos no resultado do setor. */
+const ENEMY_KINDS = new Set(['boat', 'heli', 'truck', 'aa', 'jet']);
 
 const DEATH_MESSAGES: Record<string, string> = {
   bank: 'COLISÃO COM A MARGEM',
@@ -104,6 +107,10 @@ class Game {
   /** Número de pontes destruídas; o STAGE exibido é isto + 1. */
   private bridgesDestroyed = 0;
   private checkpointD = 0;
+  /** Estatísticas do setor em andamento (tela de resultado ao cruzar a ponte). */
+  private sectorStats: SectorStats = newSectorStats(1, 0, 0);
+  /** Segundos restantes do quadro de resultado na tela (0 = escondido). */
+  private sectorReportTimer = 0;
   private warnedBridge = -1;
   private warnedArmored: Entity | null = null;
   private deathTimer = 0;
@@ -364,12 +371,24 @@ class Game {
     this.x += this.vx * dt;
     this.d += this.speed * dt;
 
+    // Setor concluído: passou pela ponte destruída que o fecha.
+    const k = this.sectorStats.index;
+    if (this.bridgesDestroyed >= k && this.d > k * CONFIG.world.sectorLength + CONFIG.player.halfLength) this.completeSector();
+    if (this.sectorReportTimer > 0) {
+      this.sectorReportTimer -= dt;
+      if (this.sectorReportTimer <= 0) this.hud.sectorReport(null);
+    }
+
     // Combustível: gasta mais quanto mais rápido; depósito intacto reabastece.
     if (!this.debug.infiniteFuel) {
       this.fuel -= CONFIG.fuel.drainPerSecond * (0.55 + 0.45 * (this.speed / p.speedCruise)) * dt;
     }
     this.refueling = !!this.entities.overlapping(this.x, this.d, p.halfWidth * 0.5, p.halfLength, (e) => e.kind === 'depot');
-    if (this.refueling) this.fuel += CONFIG.fuel.refillPerSecond * dt;
+    if (this.refueling) {
+      const added = Math.min(CONFIG.fuel.refillPerSecond * dt, Math.max(0, 1 - this.fuel));
+      this.fuel += added;
+      this.sectorStats.fuelAdded += added;
+    }
     this.fuel = clamp(this.fuel, 0, 1);
 
     // Caixa de suprimento.
@@ -465,6 +484,7 @@ class Game {
     if (!held && this.bombHeldPrev && ready) {
       this.bombBay.drop(this.x, this.d, this.speed);
       this.sound.bombFall(CONFIG.bomb.fallTime);
+      this.sectorStats.bombsUsed++;
       if (!this.debug.infiniteBombs) this.bombs--;
       this.bombCooldown = CONFIG.bomb.cooldown;
     }
@@ -553,6 +573,8 @@ class Game {
       this.effects.explosion(t.x, t.y + 1, -t.d, 4);
       points += t.points;
     }
+    if (e.kind === 'depot') this.sectorStats.depotsDestroyed.add(Math.round(e.d));
+    if (multiplier > 0) this.sectorStats.kills += (ENEMY_KINDS.has(e.kind) ? 1 : 0) + extra.filter((t) => ENEMY_KINDS.has(t.kind)).length;
     this.addScore(points * multiplier);
   }
 
@@ -575,6 +597,36 @@ class Game {
       msg += ' · +1 BOMBA';
     }
     this.hud.flash(msg, 2);
+  }
+
+  /** Depósitos do setor: quantos existiam e quantos ficaram intactos. */
+  private depotCount(st: SectorStats): { total: number; intact: number } {
+    const sl = CONFIG.world.sectorLength;
+    let total = 0;
+    for (const d of this.entities.depotsSeen) if (d >= (st.index - 1) * sl && d < st.index * sl) total++;
+    return { total, intact: total - st.depotsDestroyed.size };
+  }
+
+  /** Mostra o resultado do setor que acabou e começa a contar o próximo. */
+  private completeSector(): void {
+    const st = this.sectorStats;
+    const points = Math.floor(this.score - st.startScore);
+    const { previous, isRecord } = recordSector(st.index, points);
+    this.hud.sectorReport({
+      index: st.index,
+      name: biomeOfSector(st.index - 1).label,
+      points,
+      kills: st.kills,
+      depots: this.depotCount(st),
+      bombsUsed: st.bombsUsed,
+      fuelAdded: st.fuelAdded,
+      seconds: this.time - st.startTime,
+      deaths: st.deaths,
+      previousRecord: previous,
+      isRecord,
+    });
+    this.sectorReportTimer = CONFIG.sectorReportSeconds;
+    this.sectorStats = newSectorStats(st.index + 1, this.score, this.time);
   }
 
   private warnReinforcedBridge(): void {
@@ -617,6 +669,7 @@ class Game {
     this.deathCause = cause;
     this.deathTimer = 0;
     this.lives -= 1;
+    this.sectorStats.deaths++;
     this.shake = 1;
     this.flash = 0.4;
     this.jet.root.visible = false;
@@ -648,6 +701,10 @@ class Game {
     this.nextLifeAt = CONFIG.extraLifeEvery;
     this.bridgesDestroyed = 0;
     this.checkpointD = 0;
+    this.sectorStats = newSectorStats(1, 0, this.time);
+    this.entities.depotsSeen.clear();
+    this.sectorReportTimer = 0;
+    this.hud.sectorReport(null);
     this.warnedBridge = -1;
     this.entities.lastBridgeDestroyed = 0;
     this.respawnAt(0);
@@ -690,6 +747,8 @@ class Game {
   private gameOver(): void {
     this.state = 'gameover';
     this.input.releaseLock();
+    this.sectorReportTimer = 0;
+    this.hud.sectorReport(null);
     localStorage.setItem(HI_SCORE_KEY, String(Math.floor(this.hiScore)));
     document.getElementById('gameover-score')!.textContent =
       `Pontos: ${Math.floor(this.score)} · Pontes: ${this.bridgesDestroyed} · Recorde: ${Math.floor(this.hiScore)}`;

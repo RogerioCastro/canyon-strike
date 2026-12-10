@@ -631,3 +631,70 @@ body.touch .only-pointer { display: none; }
   .opt-row { min-height: 1.8em; }
   .screen.options .menu-btn { margin-top: 0.3em; }
 }
+
+/* ---------- Resultado do setor (ao cruzar a ponte; não bloqueia o jogo) ---------- */
+
+.sector-report {
+  position: absolute;
+  left: calc(var(--hud-scale) * 2);
+  top: 50%;
+  transform: translate(-120%, -50%);
+  min-width: calc(var(--hud-scale) * 26);
+  padding: calc(var(--hud-scale) * 1.2) calc(var(--hud-scale) * 1.8);
+  border: 1px solid var(--panel-edge);
+  border-radius: 6px;
+  background: var(--panel-bg);
+  font-size: calc(var(--hud-scale) * 1.65);
+  pointer-events: none;
+  opacity: 0;
+  transition: transform 0.45s ease-out, opacity 0.45s ease-out;
+}
+.sector-report.show {
+  transform: translate(0, -50%);
+  opacity: 1;
+}
+.sr-title {
+  font-size: 1.35em;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--fuel-hi);
+}
+.sr-sub {
+  margin-bottom: 0.5em;
+  letter-spacing: 0.2em;
+  color: var(--label);
+}
+.sr-perfect {
+  color: #7fe08a;
+}
+.sector-report table {
+  width: 100%;
+  border-spacing: 0 0.15em;
+}
+.sector-report td {
+  color: var(--label);
+}
+.sector-report td:last-child {
+  text-align: right;
+  color: var(--value);
+  font-weight: 600;
+}
+.sr-record {
+  margin-top: 0.5em;
+  padding-top: 0.4em;
+  border-top: 1px solid rgba(111, 135, 150, 0.45);
+  color: var(--label);
+}
+.sr-record.new {
+  color: var(--fuel-hi);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  animation: blink 0.6s ease-in-out 4 alternate;
+}
+.sr-record span {
+  font-weight: 500;
+  color: var(--label);
+}
+@media (max-height: 480px) {
+  .sector-report { font-size: 11px; min-width: 15em; }
+}

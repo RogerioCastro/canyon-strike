@@ -52,6 +52,11 @@ export class Entities {
   list: Entity[] = [];
   /** Índice da última ponte destruída: pontes até ela não renascem. */
   lastBridgeDestroyed = 0;
+  /**
+   * Distâncias (arredondadas) de todos os depósitos já gerados nesta partida. Não é limpo
+   * ao renascer (os depósitos voltam nas mesmas posições); quem limpa é o início da partida.
+   */
+  readonly depotsSeen = new Set<number>();
   /** Sem inimigos neste intervalo de d (zona segura após o ponto de partida). */
   safeFrom = 0;
   safeUntil: number = CONFIG.enemies.safeZone;
@@ -248,6 +253,7 @@ export class Entities {
   }
 
   private spawnDepot(d: number, side: number): void {
+    this.depotsSeen.add(Math.round(d));
     const half = this.model.width(d) / 2;
     this.add({
       kind: 'depot',
