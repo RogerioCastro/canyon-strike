@@ -110,6 +110,9 @@ class Game {
   private score = 0;
   private nextLifeAt: number = CONFIG.extraLifeEvery;
   private hiScore = Number(localStorage.getItem(HI_SCORE_KEY) ?? 0) || 0;
+  private updateReady = false;
+  /** Quadros desenhados (a tela de carregamento some depois dos primeiros, já com shaders prontos). */
+  private framesDrawn = 0;
   /** Número de pontes destruídas; o STAGE exibido é isto + 1. */
   private bridgesDestroyed = 0;
   private checkpointD = 0;
@@ -279,6 +282,27 @@ class Game {
 
   // ---------- Ciclo principal ----------
 
+  /** Mostra o aviso de nova versão (fora das partidas em andamento). */
+  notifyUpdate(): void {
+    this.updateReady = true;
+    const btn = document.getElementById('update-btn')!;
+    btn.onclick = () => location.reload();
+    this.refreshUpdateBanner();
+  }
+
+  private refreshUpdateBanner(): void {
+    const show = this.updateReady && this.state !== 'playing' && this.state !== 'dying' && !this.options.isOpen;
+    const el = document.getElementById('update-banner')!;
+    if (el.classList.contains('hidden') === show) el.classList.toggle('hidden', !show);
+  }
+
+  private hideLoading(): void {
+    const el = document.getElementById('loading');
+    if (!el) return;
+    el.classList.add('done');
+    setTimeout(() => el.remove(), 450);
+  }
+
   private frame(now: number): void {
     const dt = Math.min((now - this.lastFrame) / 1000, 0.1);
     this.lastFrame = now;
@@ -313,6 +337,8 @@ class Game {
     );
     this.post.flash = this.flash;
     this.post.render();
+    if (++this.framesDrawn === 3) this.hideLoading();
+    if (this.updateReady) this.refreshUpdateBanner();
     this.updateReadout();
     this.input.endFrame();
     requestAnimationFrame((t) => this.frame(t));
@@ -1188,13 +1214,48 @@ class Game {
   }
 }
 
+/** Compara o script principal desta página com o da página publicada agora (rede ou cache novo). */
+async function isPublishedDifferent(): Promise<boolean> {
+  const mainScript = (doc: Document) => doc.querySelector<HTMLScriptElement>('script[type="module"][src]')?.getAttribute('src') ?? '';
+  try {
+    const html = await (await fetch('./', { cache: 'no-store' })).text();
+    const published = mainScript(new DOMParser().parseFromString(html, 'text/html'));
+    return !!published && published !== mainScript(document);
+  } catch {
+    return false;
+  }
+}
+
+document.getElementById('menu-version')!.textContent = `versão ${__APP_VERSION__}`;
+
 const game = new Game(document.getElementById('game') as HTMLCanvasElement);
 
 // Versão publicada: cache offline (service worker gerado no build) para jogar sem internet
-// e instalar como app.
+// e instalar como app. Quando uma versão nova é publicada, o jogo aberto avisa.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    // Já havia uma versão controlando a página? (Na primeira visita, a primeira troca é só a instalação.)
+    let hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker
+      .register('./sw.js')
+      .then((reg) => {
+        // App que fica aberto (ou volta do segundo plano): procura atualização ao voltar à tela.
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) reg.update().catch(() => {});
+        });
+      })
+      .catch(() => {});
+    // Um service worker novo assumiu: a página ainda roda o código antigo, então oferece recarregar.
+    // Só avisa se o código publicado for outro: ao abrir com internet a página já vem nova
+    // (rede primeiro) e não há o que atualizar.
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController) {
+        void isPublishedDifferent().then((differs) => {
+          if (differs) game.notifyUpdate();
+        });
+      }
+      hadController = true;
+    });
   });
 }
 if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game;

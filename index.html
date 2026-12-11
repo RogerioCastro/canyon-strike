@@ -17,6 +17,20 @@
   <body>
     <canvas id="game"></canvas>
 
+    <!-- Tela de carregamento: aparece antes do código do jogo rodar e some no primeiro quadro desenhado. -->
+    <div id="loading" class="loading" role="status" aria-live="polite">
+      <div class="loading-title">CANYON STRIKE</div>
+      <div class="loading-bar"><span></span></div>
+      <p class="loading-text">Preparando o cânion…</p>
+      <noscript><p class="loading-text">Ative o JavaScript para jogar.</p></noscript>
+    </div>
+
+    <!-- Aviso de nova versão publicada (versão instalada/offline). -->
+    <div id="update-banner" class="update-banner hidden" role="status">
+      <span>Nova versão disponível</span>
+      <button id="update-btn" class="menu-btn primary" type="button">ATUALIZAR</button>
+    </div>
+
     <div id="hud" class="hidden">
       <div class="panel panel-top">
         <span class="field"><span class="label">SCORE:</span> <span id="hud-score" class="value">000,000</span></span>
@@ -64,7 +78,7 @@
 
     <div id="screen-menu" class="screen">
       <h1>CANYON STRIKE</h1>
-      <p class="subtitle">Protótipo · Etapa 3</p>
+      <p class="subtitle">Tiro aéreo sobre o rio</p>
       <p class="blink"><span class="only-pointer">Clique ou pressione <kbd>Enter</kbd></span><span class="only-touch">Toque na tela</span> para começar</p>
       <button class="menu-btn" data-open-options>OPÇÕES <kbd class="only-pointer">O</kbd></button>
       <p id="menu-best" class="menu-best hidden"></p>
@@ -96,6 +110,7 @@
           <tr><td>BOMBA</td><td>Segure para mirar, solte para lançar</td></tr>
         </table>
       </div>
+      <p id="menu-version" class="menu-version"></p>
     </div>
 
     <div id="screen-pause" class="screen hidden">

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
@@ -65,7 +65,11 @@ self.addEventListener('fetch', (event) => {
 }
 
 // Caminhos relativos: o mesmo build funciona no GitHub Pages (em /canyon-strike/) e localmente.
+const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+
 export default defineConfig({
   base: './',
+  // Versão do jogo (package.json), mostrada no menu.
+  define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [offlineServiceWorker()],
 });
