@@ -76,13 +76,19 @@ export class EnemyFire {
     this.root.add(this.boltMesh, this.warnMesh);
   }
 
+  /** Dificuldade (0–1) do último update: velocidade dos projéteis e lanchas com artilheiro. */
+  private difficulty = 0;
+
   private gun(e: Entity): GunState | null {
     let g = this.guns.get(e);
     if (!g) {
-      const shooter = e.kind === 'heli' || e.kind === 'aa' || (e.kind === 'boat' && hash1(Math.round(e.d * 7 + e.x * 13), this.seed) < CONFIG.enemyFire.boatShooterChance);
+      const [s0, s1] = CONFIG.enemyFire.boatShooterChance;
+      const shooter = e.kind === 'heli' || e.kind === 'aa' || (e.kind === 'boat' && hash1(Math.round(e.d * 7 + e.x * 13), this.seed) < lerp(s0, s1, this.difficulty));
       if (!shooter) return null;
       // Primeiro disparo com atraso variado, para os inimigos não atirarem em sincronia.
-      g = { cooldown: 0.6 + hash1(Math.round(e.d * 3), this.seed + 5) * 1.5, windup: 0, burstLeft: 0, burstTimer: 0 };
+      const [f0, fr] = CONFIG.enemyFire.firstShot;
+      const delay = (f0 + hash1(Math.round(e.d * 3), this.seed + 5) * fr) * lerp(1, CONFIG.enemyFire.firstShotScale, this.difficulty);
+      g = { cooldown: delay, windup: 0, burstLeft: 0, burstTimer: 0 };
       this.guns.set(e, g);
     }
     return g;
@@ -108,12 +114,13 @@ export class EnemyFire {
     const cfg = CONFIG.enemyFire;
     const alt = CONFIG.player.altitude;
     this.warnings.length = 0;
+    this.difficulty = difficulty;
 
     if (firing && pd >= cfg.startDistance) {
       for (const e of enemies) {
         if (!e.alive || !e.active || (e.kind !== 'heli' && e.kind !== 'boat' && e.kind !== 'aa')) continue;
         const ahead = e.d - pd;
-        const maxRange = e.kind === 'aa' ? CONFIG.aa.maxRange : cfg.maxRange;
+        const maxRange = e.kind === 'aa' ? CONFIG.aa.maxRange : lerp(cfg.maxRange[0], cfg.maxRange[1], difficulty);
         if (ahead < cfg.minRange || ahead > maxRange) continue;
         const g = this.gun(e);
         if (!g) continue;
@@ -184,7 +191,7 @@ export class EnemyFire {
 
   private fire(sx: number, sy: number, sd: number, px: number, py: number, pd: number, speed: number): void {
     if (this.bolts.length >= MAX_BOLTS) return;
-    const vb = CONFIG.enemyFire.speed;
+    const vb = lerp(CONFIG.enemyFire.speed[0], CONFIG.enemyFire.speed[1], this.difficulty);
     const t = Math.max(0.3, (sd - pd) / (vb + speed));
     this.bolts.push({ x: sx, y: sy, d: sd, vx: (px - sx) / t, vy: (py - sy) / t, vd: -vb, life: 6, passed: false });
   }

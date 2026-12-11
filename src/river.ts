@@ -12,9 +12,11 @@ export class RiverModel {
     this.s = Array.from({ length: 8 }, (_, i) => (seed * 31 + i * 1013) | 0);
   }
 
-  /** 0 no início, 1 quando a dificuldade chega ao máximo. */
+  /** 0 no início; sobe um pouco a cada setor até 1 (ver CONFIG.world.difficultyRamp/Full). */
   difficulty(d: number): number {
-    return clamp(d / CONFIG.world.difficultyDistance, 0, 1);
+    const w = CONFIG.world;
+    const t = Math.max(d, 0) / w.sectorLength;
+    return clamp(Math.max(1 - Math.exp(-t / w.difficultyRamp), t / w.difficultyFull), 0, 1);
   }
 
   /** Quanto o trecho inicial (reto e largo) ainda pesa: 1 no começo, 0 depois de ~400 m. */

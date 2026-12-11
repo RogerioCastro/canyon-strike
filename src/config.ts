@@ -20,12 +20,18 @@ export const CONFIG = {
     chunksBehind: 1,
     rowSpacing: 2,
     sectorLength: 1200,
-    /** Largura do rio no início e no fim da curva de dificuldade. */
+    /** Largura do rio no início e com dificuldade máxima (o rio aperta um pouco a cada setor). */
     widthStart: 78,
-    widthEnd: 40,
-    widthMin: 26,
-    /** Distância em que a dificuldade chega ao máximo. */
-    difficultyDistance: 9000,
+    widthEnd: 34,
+    widthMin: 25,
+    /**
+     * Curva de dificuldade, em setores percorridos (t): o maior entre 1 − e^(−t / difficultyRamp)
+     * e t / difficultyFull. Sobe um pouco a cada ponte, mais nos primeiros setores, e chega ao
+     * máximo no 8º setor (como antes, mas com o máximo mais difícil: tiros mais rápidos e rio
+     * mais estreito). No meio de cada setor: 1º ≈ 15%, 2º ≈ 39%, 3º ≈ 56%, 4º ≈ 69%, 6º ≈ 87%, 8º = 100%.
+     */
+    difficultyRamp: 3,
+    difficultyFull: 7.5,
   },
 
   player: {
@@ -115,20 +121,29 @@ export const CONFIG = {
   enemyFire: {
     /** Distância a partir da qual os inimigos começam a atirar. */
     startDistance: 700,
-    /** Velocidade do projétil (m/s) no sentido do jato; a aproximação real soma a velocidade do jato. */
-    speed: 32,
-    /** Faixa à frente do jato em que o inimigo atira. */
+    /**
+     * Velocidade do projétil (m/s) no sentido do jato, no início e com dificuldade máxima;
+     * a aproximação real soma a velocidade do jato.
+     */
+    speed: [32, 50] as [number, number],
+    /** Faixa à frente do jato em que o inimigo atira (o limite de longe cresce com a dificuldade). */
     minRange: 70,
-    maxRange: 200,
+    maxRange: [200, 225] as [number, number],
+    /**
+     * Atraso do primeiro disparo depois de entrar no alcance (s, mínimo + parte sorteada).
+     * Com a dificuldade o atraso encolhe até `firstShotScale` do valor inicial.
+     */
+    firstShot: [0.6, 1.5] as [number, number],
+    firstShotScale: 0.7,
     /** Intervalo entre disparos, no início e com dificuldade máxima. */
-    heliCooldown: [3.2, 1.6] as [number, number],
-    boatCooldown: [4.5, 2.4] as [number, number],
+    heliCooldown: [3.2, 1.4] as [number, number],
+    boatCooldown: [4.5, 2.0] as [number, number],
     /** Aviso visual antes do disparo (s). */
     windup: 0.45,
     /** Raio de acerto do projétil. */
     radius: 1.0,
-    /** Somente uma parte das lanchas tem artilheiro ativo. */
-    boatShooterChance: 0.5,
+    /** Parte das lanchas com artilheiro ativo, no início e com dificuldade máxima. */
+    boatShooterChance: [0.5, 0.75] as [number, number],
   },
 
   enemies: {
@@ -150,7 +165,7 @@ export const CONFIG = {
     /** Rajada: tiros por disparo e intervalo entre eles (s). */
     burst: 3,
     burstGap: 0.14,
-    cooldown: [3.0, 1.6] as [number, number],
+    cooldown: [3.0, 1.4] as [number, number],
     maxRange: 230,
   },
 
