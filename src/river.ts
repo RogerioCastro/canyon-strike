@@ -1,5 +1,5 @@
 import { CONFIG } from './config';
-import { clamp, lerp, noise1, noise2, smoothstep } from './noise';
+import { clamp, hash1, lerp, noise1, noise2, smoothstep } from './noise';
 
 /**
  * Definição matemática do rio: linha central e largura em função da distância d.
@@ -31,11 +31,51 @@ export class RiverModel {
     return (big + small) * (1 - this.intro(d));
   }
 
+  /** A célula c tem garganta? Nunca duas seguidas: depois de uma, o rio sempre volta a alargar. */
+  private hasGorge(c: number): boolean {
+    if (c < 1) return false; // nada na primeira célula (largada)
+    const w = CONFIG.world;
+    const sorteia = (i: number) => hash1(i, this.s[6]) < lerp(w.narrowChance[0], w.narrowChance[1], this.difficulty((i + 0.5) * w.narrowCell));
+    if (!sorteia(c)) return false;
+    // Recua enquanto as anteriores também foram sorteadas: numa sequência, só as alternadas ficam.
+    let run = 0;
+    for (let i = c - 1; i >= 1 && sorteia(i); i--) run++;
+    return run % 2 === 0;
+  }
+
+  /**
+   * Garganta ativa em d: quanto ela pesa (0–1, com rampas suaves) e a largura no meio dela.
+   * Olha a célula de d e as vizinhas (uma garganta pode começar perto da borda da célula).
+   */
+  private gorge(d: number): { k: number; width: number } {
+    const w = CONFIG.world;
+    const cell = Math.floor(d / w.narrowCell);
+    let best = { k: 0, width: 0 };
+    for (let c = cell - 1; c <= cell + 1; c++) {
+      if (!this.hasGorge(c)) continue;
+      const c0 = c * w.narrowCell;
+      const diff = this.difficulty(c0 + w.narrowCell / 2);
+      const len = lerp(w.narrowLength[0], w.narrowLength[1], hash1(c * 3 + 1, this.s[6]));
+      const start = c0 + hash1(c * 3 + 2, this.s[6]) * Math.max(0, w.narrowCell - len);
+      const r = w.narrowRamp;
+      const k = smoothstep(start - r, start, d) * (1 - smoothstep(start + len, start + len + r, d));
+      if (k > best.k) {
+        const width = lerp(w.narrowWidth[0], w.narrowWidth[1], diff) * (0.9 + 0.2 * hash1(c * 3 + 3, this.s[6]));
+        best = { k, width };
+      }
+    }
+    return best;
+  }
+
   width(d: number): number {
     const w = CONFIG.world;
     const base = lerp(w.widthStart, w.widthEnd, this.difficulty(d));
-    const variation = 0.7 + 0.6 * noise1(d / 260, this.s[2]);
-    let narrow = Math.max(base * variation, w.widthMin);
+    const variation = 0.8 + 0.4 * noise1(d / 260, this.s[2]);
+    let narrow = base * variation;
+    // Garganta: aperta só se for mais estreita que o trecho normal.
+    const g = this.gorge(d);
+    if (g.k > 0) narrow = lerp(narrow, Math.min(narrow, g.width), g.k);
+    narrow = Math.max(narrow, w.widthMin);
     // Perto das pontes o rio fica numa faixa de largura controlada.
     const b = this.nearestBridge(d);
     if (b > 0) {

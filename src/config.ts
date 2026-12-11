@@ -20,10 +20,24 @@ export const CONFIG = {
     chunksBehind: 1,
     rowSpacing: 2,
     sectorLength: 1200,
-    /** Largura do rio no início e com dificuldade máxima (o rio aperta um pouco a cada setor). */
+    /**
+     * Largura normal do rio: no início e com dificuldade máxima. Cai pouco; o que aperta o
+     * rio são as gargantas (abaixo), que vão e voltam.
+     */
     widthStart: 78,
-    widthEnd: 34,
+    widthEnd: 62,
     widthMin: 25,
+    /**
+     * Gargantas: trechos aleatórios em que o rio estreita e depois volta a alargar.
+     * O rio é dividido em células de `narrowCell` m; cada uma tem uma chance (que cresce com a
+     * dificuldade) de ter uma garganta de `narrowLength` m, com rampas suaves de `narrowRamp` m.
+     * Largura no meio da garganta: de `narrowWidth[0]` (início) a `narrowWidth[1]` (máximo), ±10%.
+     */
+    narrowCell: 380,
+    narrowChance: [0.12, 0.5] as [number, number],
+    narrowLength: [140, 260] as [number, number],
+    narrowRamp: 60,
+    narrowWidth: [40, 28] as [number, number],
     /**
      * Curva de dificuldade, em setores percorridos (t): o maior entre 1 − e^(−t / difficultyRamp)
      * e t / difficultyFull. Sobe um pouco a cada ponte, mais nos primeiros setores, e chega ao
