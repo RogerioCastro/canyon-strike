@@ -713,3 +713,60 @@ body.touch .only-pointer { display: none; }
 @media (max-height: 480px) {
   #screen-pause.with-report { padding-left: 200px; }
 }
+
+/* ---------- Placar dos 10 melhores ---------- */
+.gameover-rank {
+  min-height: 1.2em;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+.gameover-rank.top {
+  color: var(--fuel-hi) !important;
+}
+.leaderboard {
+  border-collapse: collapse;
+  font-size: 0.72em;
+  font-variant-numeric: tabular-nums;
+  margin: 0.2em 0 0.4em;
+}
+.leaderboard th {
+  padding: 0 0.9em 0.25em;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--label);
+  font-size: 0.8em;
+}
+.leaderboard td {
+  padding: 0.12em 0.9em;
+  color: var(--value);
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.leaderboard td:first-child {
+  color: var(--label);
+  text-align: right;
+}
+.leaderboard td:nth-child(2) {
+  text-align: right;
+  font-weight: 600;
+}
+.leaderboard tr.mine td {
+  color: #0d1418;
+  background: var(--fuel-hi);
+}
+.menu-best {
+  font-size: 0.8em;
+  letter-spacing: 0.08em;
+}
+@media (max-height: 480px) {
+  .leaderboard { font-size: 0.6em; }
+  .leaderboard td { padding: 0.05em 0.8em; }
+  #screen-gameover { gap: 0.3em; }
+  #screen-gameover h2 { font-size: 1.8em; }
+}
+@media (max-height: 480px) {
+  #screen-menu { gap: 0.3em; }
+  #screen-menu h1 { font-size: 2.6em; }
+  #screen-menu .menu-btn { margin-top: 0.2em; }
+  #screen-menu .controls-grid { font-size: 0.85em; }
+}

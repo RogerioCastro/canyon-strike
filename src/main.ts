@@ -25,6 +25,7 @@ import '@fontsource/barlow-condensed/latin-500.css';
 import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import './style.css';
+import { formatScore, loadLeaderboard, renderLeaderboard, submitScore } from './leaderboard';
 
 type State = 'menu' | 'playing' | 'paused' | 'dying' | 'gameover';
 
@@ -208,6 +209,9 @@ class Game {
     // Em desenvolvimento o painel abre já no início; na versão publicada, só com a tecla G
     // (e só então o código dele é baixado).
     if (import.meta.env.DEV) void this.loadGui();
+    this.refreshMenuBest();
+    // O recorde do HUD nunca fica abaixo do 1º lugar do placar.
+    this.hiScore = Math.max(this.hiScore, loadLeaderboard()[0]?.score ?? 0);
 
     // Menu de opções: aberto pelo botão OPÇÕES (menu e pausa) ou pela tecla O.
     this.options = new OptionsScreen(this.settings);
@@ -813,10 +817,33 @@ class Game {
     this.input.releaseLock();
     this.sectorReportTimer = 0;
     this.refreshSectorReport();
+    this.hiScore = Math.max(this.hiScore, Math.floor(this.score));
     localStorage.setItem(HI_SCORE_KEY, String(Math.floor(this.hiScore)));
+    const sector = this.sectorStats.index;
+    const { board, rank } = submitScore({
+      score: Math.floor(this.score),
+      sector,
+      bridges: this.bridgesDestroyed,
+      distance: Math.max(0, this.d),
+      date: new Date().toISOString(),
+    });
     document.getElementById('gameover-score')!.textContent =
-      `Pontos: ${Math.floor(this.score)} · Pontes: ${this.bridgesDestroyed} · Recorde: ${Math.floor(this.hiScore)}`;
+      `Pontos: ${formatScore(this.score)} · Setor ${String(sector).padStart(2, '0')} · Pontes: ${this.bridgesDestroyed}`;
+    const rankEl = document.getElementById('gameover-rank')!;
+    rankEl.textContent =
+      rank === 0 ? 'NOVO RECORDE · 1º LUGAR' : rank > 0 ? `${rank + 1}º LUGAR NO PLACAR` : board.length ? 'Fora dos 10 melhores' : '';
+    rankEl.classList.toggle('top', rank >= 0);
+    renderLeaderboard(document.getElementById('leaderboard') as HTMLTableElement, board, rank);
+    this.refreshMenuBest();
     this.showScreen('screen-gameover');
+  }
+
+  /** Linha do menu com a melhor partida do placar (escondida se ainda não houver nenhuma). */
+  private refreshMenuBest(): void {
+    const el = document.getElementById('menu-best')!;
+    const best = loadLeaderboard()[0];
+    el.classList.toggle('hidden', !best);
+    if (best) el.textContent = `Melhor partida: ${formatScore(best.score)} pontos · setor ${String(best.sector).padStart(2, '0')}`;
   }
 
   private setPaused(paused: boolean): void {
