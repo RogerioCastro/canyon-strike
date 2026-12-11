@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import GUI from 'lil-gui';
+import type GUI from 'lil-gui';
 import { CONFIG, type CameraSettings } from './config';
 import { Sound } from './audio';
 import { OptionsScreen } from './options';
@@ -20,6 +20,10 @@ import { clamp } from './noise';
 import { RiverModel } from './river';
 import { BombBay, Cannon } from './weapons';
 import { World } from './world';
+// Fonte local (Barlow Condensed, licença OFL): só o subconjunto latino dos 3 pesos usados.
+import '@fontsource/barlow-condensed/latin-500.css';
+import '@fontsource/barlow-condensed/latin-600.css';
+import '@fontsource/barlow-condensed/latin-700.css';
 import './style.css';
 
 type State = 'menu' | 'playing' | 'paused' | 'dying' | 'gameover';
@@ -134,7 +138,9 @@ class Game {
   private fps = 60;
   private visibleRange = 0;
   private readout = document.getElementById('debug-readout')!;
-  private gui: GUI;
+  /** Painel de ajuste (desenvolvimento): carregado só quando aberto pela primeira vez. */
+  private gui: GUI | null = null;
+  private guiLoading = false;
   private raycaster = new THREE.Raycaster();
   private waterPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private tmpV = new THREE.Vector3();
@@ -199,9 +205,9 @@ class Game {
     this.scene.add(this.jet.root);
 
     this.post = new PostFX(this.renderer, this.scene, this.camera);
-    this.gui = this.buildGui();
-    // Na versão publicada o painel de ajuste começa fechado (tecla G abre).
-    if (!import.meta.env.DEV) this.gui.hide();
+    // Em desenvolvimento o painel abre já no início; na versão publicada, só com a tecla G
+    // (e só então o código dele é baixado).
+    if (import.meta.env.DEV) void this.loadGui();
 
     // Menu de opções: aberto pelo botão OPÇÕES (menu e pausa) ou pela tecla O.
     this.options = new OptionsScreen(this.settings);
@@ -995,8 +1001,16 @@ class Game {
 
   // ---------- Depuração ----------
 
-  private buildGui(): GUI {
-    const gui = new GUI({ title: 'Ajustes (G)' });
+  private async loadGui(): Promise<void> {
+    if (this.gui || this.guiLoading) return;
+    this.guiLoading = true;
+    const { default: GUIClass } = await import('lil-gui');
+    this.gui = this.buildGui(GUIClass);
+    this.guiLoading = false;
+  }
+
+  private buildGui(GUIClass: typeof GUI): GUI {
+    const gui = new GUIClass({ title: 'Ajustes (G)' });
     const cam = gui.addFolder('Câmera');
     cam.add(this.cam, 'pitchDeg', 20, 89, 1).name('inclinação (°)');
     cam.add(this.cam, 'distance', 30, 180, 1).name('distância');
@@ -1057,7 +1071,7 @@ class Game {
     const next: Quality | null = this.quality.preset === 'alto' ? 'médio' : this.quality.preset === 'médio' ? 'baixo' : null;
     if (!next) return;
     this.applyQuality(next);
-    this.gui.controllersRecursive().forEach((c) => c.updateDisplay());
+    this.gui?.controllersRecursive().forEach((c) => c.updateDisplay());
     this.hud.flash(`QUALIDADE: ${next.toUpperCase()}`, 1.5);
   }
 
@@ -1088,6 +1102,11 @@ class Game {
   }
 
   private toggleDebug(): void {
+    if (!this.gui) {
+      // Primeira vez (versão publicada): baixa o painel e mostra.
+      void this.loadGui().then(() => this.readout.classList.remove('hidden'));
+      return;
+    }
     const hidden = this.gui._hidden;
     this.gui.show(hidden);
     this.readout.classList.toggle('hidden', !hidden);
@@ -1143,5 +1162,13 @@ class Game {
 }
 
 const game = new Game(document.getElementById('game') as HTMLCanvasElement);
+
+// Versão publicada: cache offline (service worker gerado no build) para jogar sem internet
+// e instalar como app.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
 if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game;
 if (import.meta.env.DEV) document.getElementById('debug-readout')!.classList.remove('hidden');
