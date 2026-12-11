@@ -856,3 +856,16 @@ body.touch .only-pointer { display: none; }
 .update-banner .menu-btn {
   margin: 0;
 }
+
+/* ---------- Menu inicial: margem em cima e embaixo em qualquer proporção de tela ---------- */
+/* O menu é mais alto que as outras telas: a escala também acompanha a altura, com folga. */
+#screen-menu {
+  font-size: calc(min(1vw, 1.45vh) * 2.2);
+  padding: 4vh 0;
+  box-sizing: border-box;
+  overflow-y: auto;
+  justify-content: safe center;
+}
+@media (max-height: 480px) {
+  #screen-menu { font-size: calc(min(1vw, 1.6vh) * 2.2); padding: 3vh 0; }
+}
