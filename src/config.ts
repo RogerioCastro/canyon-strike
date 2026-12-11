@@ -6,6 +6,15 @@ export const CONFIG = {
   seed: 1337,
 
   world: {
+    /**
+     * Forma do rio: soma de duas ondas suaves (distância entre curvas em m, desvio lateral em m).
+     * Curvas longas e abertas: no máximo ~13° de inclinação, para o tiro reto alcançar
+     * os inimigos à frente. (Antes: 420/55 + 140/18, com curvas de até ~30°.)
+     */
+    riverBigWave: 800,
+    riverBigAmp: 65,
+    riverSmallWave: 300,
+    riverSmallAmp: 6,
     chunkLength: 120,
     chunksAhead: 4,
     chunksBehind: 1,

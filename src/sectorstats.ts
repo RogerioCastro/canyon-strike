@@ -20,7 +20,8 @@ export function newSectorStats(index: number, score: number, time: number): Sect
   return { index, startScore: score, startTime: time, kills: 0, bombsUsed: 0, depotsDestroyed: new Set(), fuelAdded: 0, deaths: 0 };
 }
 
-const RECORDS_KEY = 'canyon-strike.sectorRecords';
+/** v2: rio com curvas mais abertas (os recordes do rio antigo não são comparáveis). */
+const RECORDS_KEY = 'canyon-strike.sectorRecords.v2';
 
 function loadRecords(): Record<string, number> {
   try {

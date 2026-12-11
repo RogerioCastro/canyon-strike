@@ -23,8 +23,9 @@ export class RiverModel {
   }
 
   center(d: number): number {
-    const big = (noise1(d / 420, this.s[0]) - 0.5) * 2 * 55;
-    const small = (noise1(d / 140, this.s[1]) - 0.5) * 2 * 18;
+    const w = CONFIG.world;
+    const big = (noise1(d / w.riverBigWave, this.s[0]) - 0.5) * 2 * w.riverBigAmp;
+    const small = (noise1(d / w.riverSmallWave, this.s[1]) - 0.5) * 2 * w.riverSmallAmp;
     return (big + small) * (1 - this.intro(d));
   }
 
