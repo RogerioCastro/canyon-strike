@@ -191,6 +191,7 @@ class Game {
       if (this.state !== 'playing') return;
       this.hud.flash('JATO INIMIGO À FRENTE', 1.6);
       this.sound.incoming(this.distanceTo(e.x, e.d));
+      this.sound.music.boost(8);
     };
     this.scene.add(this.world.root, this.entities.root, this.effects.root, this.cannon.mesh, this.bombBay.root, this.enemyFire.root);
 
@@ -275,6 +276,7 @@ class Game {
     this.autoQuality(dt);
 
     this.handleStateInput();
+    this.updateMusic();
 
     this.accumulator += dt;
     while (this.accumulator >= STEP) {
@@ -615,6 +617,20 @@ class Game {
     return { total, intact: total - st.depotsDestroyed.size };
   }
 
+  /**
+   * Música: tema do ambiente do setor atual, intensidade pelo setor (1 no primeiro,
+   * 2 no segundo e terceiro, 3 dali em diante) e modo pelo estado do jogo.
+   */
+  private updateMusic(): void {
+    const m = this.sound.music;
+    const sector = Math.floor(this.d / CONFIG.world.sectorLength);
+    m.setMode(
+      this.state === 'paused' ? 'pause' : this.state === 'gameover' ? 'gameover' : this.state === 'menu' ? 'menu' : 'play',
+    );
+    if (this.state !== 'gameover') m.setTheme(biomeOfSector(this.state === 'menu' ? 0 : sector).label.split(' ')[0].toLowerCase());
+    m.setIntensity(sector === 0 ? 1 : sector <= 2 ? 2 : 3);
+  }
+
   /** Mostra o resultado do setor que acabou e começa a contar o próximo. */
   private completeSector(): void {
     const st = this.sectorStats;
@@ -717,6 +733,7 @@ class Game {
     this.effects.explosion(this.x, CONFIG.player.altitude, -this.d, 7);
     this.effects.splashAt(this.x, -this.d, 4);
     this.sound.explosion(9, 0);
+    this.sound.music.duck();
     this.hud.flash(DEATH_MESSAGES[cause] ?? 'ABATIDO', 1.4);
   }
 
@@ -840,6 +857,7 @@ class Game {
     const s = this.settings;
     this.sound.volume = s.volume;
     this.sound.setMuted(s.muted);
+    this.sound.music.setVolume(s.musicVolume);
     this.mouse.steerSensitivity = CONFIG.mouse.steerSensitivity * s.mouseSteer;
     this.mouse.throttleSensitivity = CONFIG.mouse.throttleSensitivity * s.mouseThrottle;
     this.mouse.invertY = s.invertY;

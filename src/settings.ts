@@ -7,6 +7,8 @@ import type { Quality } from './post';
  */
 export interface Settings {
   volume: number;
+  /** Volume da música (0–1), relativo ao volume geral. */
+  musicVolume: number;
   muted: boolean;
   /** 'auto' começa em alto e desce sozinho se o jogo ficar lento. */
   quality: 'auto' | Quality;
@@ -28,6 +30,7 @@ export const CAMERA_LIMITS = { pitch: [25, 70], distance: [60, 130] } as const;
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   volume: 0.8,
+  musicVolume: 0.6,
   muted: false,
   quality: 'auto',
   mouseSteer: 1,

@@ -9,7 +9,11 @@
  *
  * O navegador só libera o áudio depois de um gesto do usuário: chame `unlock()` num clique ou tecla.
  */
+import { Music } from './music';
+
 export class Sound {
+  /** Trilha sonora (fica pronta quando o áudio é liberado; antes disso guarda o estado pedido). */
+  readonly music = new Music();
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private sfx!: GainNode;
@@ -42,6 +46,7 @@ export class Sound {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    this.music.silent = muted;
     this.applyVolume();
   }
 
@@ -121,6 +126,7 @@ export class Sound {
     this.shaper.connect(this.sfx);
 
     this.buildEngine();
+    this.music.attach(ctx, this.master, this.reverb, this.noise);
   }
 
   private brownSource(): AudioBufferSourceNode {

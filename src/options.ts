@@ -16,6 +16,7 @@ export class OptionsScreen {
 
   constructor(private settings: Settings) {
     this.slider('opt-volume', () => this.settings.volume * 100, (v) => (this.settings.volume = v / 100));
+    this.slider('opt-music', () => this.settings.musicVolume * 100, (v) => (this.settings.musicVolume = v / 100));
     this.slider('opt-mouse-steer', () => this.settings.mouseSteer * 100, (v) => (this.settings.mouseSteer = v / 100));
     this.slider('opt-mouse-throttle', () => this.settings.mouseThrottle * 100, (v) => (this.settings.mouseThrottle = v / 100));
     this.slider('opt-touch-steer', () => this.settings.touchSteer * 100, (v) => (this.settings.touchSteer = v / 100));
